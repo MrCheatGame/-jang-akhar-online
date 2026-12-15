@@ -54,6 +54,10 @@ await step('دوئل: جستجو → مچ → انتخاب کشور (قفل/یک
   assert.equal(await A.evaluate(() => window.__seedFirst === window.__seedFirst), true);
   const sa1 = await A.evaluate(() => window.__seedFirst), sb1 = await B.evaluate(() => window.__seedFirst); assert.equal(sa1, sb1, 'دنیای هر دو بازیکن با یک seed ساخته شود');
 });
+await step('چت: نام و کشور حریف و هم‌تیمی بالای چت نمایش داده می‌شود', async () => {
+  await A.click('#chFab'); await A.waitForSelector('#chPl .chp.en'); const en = await A.locator('#chPl .chp.en').innerText(); assert.ok(/حریف/.test(en) && en.trim().length > 8, en);
+  assert.equal(await A.locator('#chPl .chp.me').count(), 1); await A.screenshot({ path: '/home/claude/out/shot-chat-players.png' }); await A.click('#chX');
+});
 await step('نوبت‌ها: فقط نوبت‌دار فعال؛ وضعیت بازی با نوبت جابجا می‌شود', async () => {
   await A.click('[data-a=ack]'); await B.click('[data-a=ack]'); await A.waitForSelector('#onlHud.on', { timeout: 8000 }); await B.waitForSelector('#onlHud.on');
   const mineA = await A.locator('#onlHud').innerText(); const first = mineA.includes('نوبت شما') ? [A, B] : [B, A]; const [P1, P2] = first;

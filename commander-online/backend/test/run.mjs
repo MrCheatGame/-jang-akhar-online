@@ -181,6 +181,17 @@ await t('مچ‌میکینگ → اتاق → انتخاب کشور (یکتای�
   const { settleMatch } = await import('../src/matchroom.js'); await settleMatch(env.DB, S(), S().winner);   // تلاش دوباره: بی‌اثر
   assert.equal(wp.get(winnerAcc).coins, base + 100); assert.equal(wp.get(winnerAcc).games, 1);
 });
+await t('ضربهٔ فنی: تصرف پایتخت حریف بازی را فوراً تمام می‌کند (برنده، جایزه، reason)', async () => {
+  const g = await play(); const { S, wa, wb, pa, pb } = g; const say = (w, o) => w.peer.l.message.forEach(f => f({ data: JSON.stringify(o) }));
+  say(wa, { type: 'pick', country: 'RUS' }); say(wb, { type: 'pick', country: 'VAT' }); await sleep(30);
+  say(wa, { type: 'loaded' }); say(wb, { type: 'loaded' }); await sleep(20); say(wa, { type: 'ack' }); say(wb, { type: 'ack' }); await sleep(20);
+  assert.equal(S().phase, 'playing');
+  const first = S().order[S().turnIdx], fw = first === pa.uid - 10000000 ? wa : wb, myC = S().players[first].country, enemyC = myC === 'RUS' ? 'VAT' : 'RUS';
+  const { CITIES } = await import('../src/gamedata.js'); const capE = Object.entries(CITIES).find(([, c]) => c.o === enemyC && c.cap)[0];
+  say(fw, { type: 'snap_begin', total: 1 }); say(fw, { type: 'snap_chunk', i: 0, data: 'AA' }); await sleep(10);
+  say(fw, { type: 'turn_end', cities: { [capE]: myC } }); await sleep(40);
+  assert.equal(S().phase, 'finished'); const r = [...wa.inbox].reverse().find(m => m.type === 'result'); assert.equal(r.reason, 'conquered'); assert.equal(r.winner, S().players[first].side);
+});
 await t('انتخاب خودکار بعد از پایان ۶۰ ثانیه، از کشورهای باز همان بازیکن', async () => {
   const g = await play(); const { room, S } = g; S().deadline = 1; await room.alarm(); await sleep(10);
   assert.equal(S().phase, 'build'); const ps = Object.values(S().players);
