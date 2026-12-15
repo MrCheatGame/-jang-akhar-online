@@ -79,7 +79,7 @@ export class MatchRoom {
       players: Object.entries(S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })),
       unlocked: S.unlocked[acc], taken: S.taken,
       order: S.order.map(uidOf), turn: S.phase === 'playing' ? { uid: uidOf(S.order[S.turnIdx]), n: S.turnNo, deadline: S.turnDeadline } : null,
-      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
+      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, chat: (S.chat || []).slice(-40), cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
     };
   }
   pubPlayers() { return Object.entries(this.S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })); }
@@ -118,6 +118,20 @@ export class MatchRoom {
         const pd = S.pending; if (!pd || pd.by !== acc || typeof m.data !== 'string' || m.data.length > MAX_CHUNK_LEN) return;
         const i = Math.trunc(+m.i); if (!(i >= 0 && i < pd.total)) return;
         await this.st.storage.put(`snap:${pd.ver}:${i}`, m.data); pd.got = Math.max(pd.got, 0) + 1; return;
+      }
+      case 'chat': {
+        if (S.phase === 'finished') return;
+        const text = String(m.text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+        if (!text) return;
+        const t = now();
+        p.chatTimes = (p.chatTimes || []).filter(x => t - x < 1e4);
+        if (p.chatTimes.length >= 12 || (p.chatTimes.length && t - p.chatTimes[p.chatTimes.length - 1] < 500)) return;
+        p.chatTimes.push(t);
+        const msg = { type: 'chat', id: `${t}-${Math.random().toString(36).slice(2, 8)}`, uid: uidOf(acc), name: p.name, country: p.country, side: p.side, text, ts: t };
+        S.chat = (S.chat || []).concat(msg).slice(-50);
+        await this.save();
+        this.bcast(msg);
+        return;
       }
       case 'turn_end': return this.onTurnEnd(acc, m);
       case 'surrender': if (S.phase === 'playing') { p.forfeited = true; await this.afterForfeit(); } return;

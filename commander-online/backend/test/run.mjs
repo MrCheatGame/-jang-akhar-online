@@ -135,6 +135,12 @@ await t('مچ‌میکینگ → اتاق → انتخاب کشور (یکتای�
   say(wa, { type: 'pick', country: 'RUS' }); await sleep(20); assert.equal(S().taken.RUS, pa.uid);  // A خریده است
   say(wb, { type: 'pick', country: 'RUS' }); await sleep(20); assert.equal(lastOf(wb, 'pick_error').code, 'locked');
   say(wb, { type: 'pick', country: 'VAT' }); await sleep(20); assert.equal(S().phase, 'build');
+  // چت: نام و کشور را سرور می‌گذارد؛ پیام خالی/سیل رد می‌شود؛ هر دو طرف می‌گیرند
+  say(wa, { type: 'chat', text: '  سلام <b>حریف</b>  ', name: 'جعلی', country: 'USA' }); await sleep(20);
+  const ca = lastOf(wa, 'chat'), cb = lastOf(wb, 'chat');
+  assert.ok(ca && cb && ca.id === cb.id); assert.equal(ca.text, 'سلام <b>حریف</b>'); assert.equal(ca.country, 'RUS'); assert.equal(ca.name, S().players[pa.uid - 10000000].name); assert.equal(ca.uid, pa.uid);
+  say(wa, { type: 'chat', text: '   ' }); say(wa, { type: 'chat', text: 'سریع' }); await sleep(20);
+  assert.equal(wb.inbox.filter(m => m.type === 'chat').length, 1);   // خالی نادیده، پیام دوم زیر ۵۰۰ms نادیده
   say(wa, { type: 'loaded' }); say(wb, { type: 'loaded' }); await sleep(20); assert.equal(S().phase, 'rules');
   say(wa, { type: 'ack' }); say(wb, { type: 'ack' }); await sleep(20); assert.equal(S().phase, 'playing');
   const first = S().order[S().turnIdx], fw = first === pa.uid - 10000000 ? wa : wb, sw = fw === wa ? wb : wa;

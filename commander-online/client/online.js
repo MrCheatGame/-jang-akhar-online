@@ -381,9 +381,9 @@ function matchFound(opp, next) {
 const M = { id: null, mode: null, ws: null, v: null, off: 0, tries: 0, haveVer: 0, snap: null, finished: false, myTurn: false, built: false, ending: false };
 window.__onlM = M;
 const nowS = () => Date.now() + M.off;
-function leaveMatchUi() { try { M.finished = true; M.ws && M.ws.close(); } catch {} M.ws = null; OM.active = false; const h = document.getElementById('onlHud'); h && h.classList.remove('on'); const b = document.getElementById('onlBlock'); b && b.classList.remove('on'); clearInterval(M.tick); }
+function leaveMatchUi() { try { M.finished = true; chatSync(); M.ws && M.ws.close(); } catch {} M.ws = null; OM.active = false; const h = document.getElementById('onlHud'); h && h.classList.remove('on'); const b = document.getElementById('onlBlock'); b && b.classList.remove('on'); clearInterval(M.tick); }
 function connectMatch(id, mode) {
-  Object.assign(M, { id, mode, v: null, tries: 0, haveVer: 0, snap: null, finished: false, myTurn: false, built: false, ending: false }); S.played = true; open();
+  Object.assign(M, { id, mode, v: null, tries: 0, haveVer: 0, snap: null, finished: false, myTurn: false, built: false, ending: false }); S.played = true; chReset(); open();
   function open() {
     const ws = new WebSocket(wsUrl(`/api/match/${id}/ws`)); M.ws = ws;
     ws.onopen = () => { M.tries = 0; };
@@ -395,7 +395,7 @@ function connectMatch(id, mode) {
 const send = o => { if (M.ws && M.ws.readyState === 1) M.ws.send(JSON.stringify(o)); };
 function onMatchMsg(m) {
   switch (m.type) {
-    case 'state': if (!m.state) return; M.v = m.state; M.off = m.state.now - Date.now(); M.myUid = m.state.me.uid; M.myCountry = m.state.me.country; routePhase(); break;
+    case 'state': if (!m.state) return; M.v = m.state; M.off = m.state.now - Date.now(); M.myUid = m.state.me.uid; M.myCountry = m.state.me.country; (m.state.chat || []).forEach(x => chatAdd(x, true)); routePhase(); break;
     case 'picked': M.v.taken[m.country] = m.uid; const p = M.v.players.find(x => x.uid === m.uid); if (p) p.country = m.country; if (m.uid === M.myUid) M.myCountry = m.country; if (M.v.phase === 'pick') renderPick(); break;
     case 'pick_error': toast(m.message || 'انتخاب ممکن نیست', 'bad'); renderPick(); break;
     case 'presence': { const p = M.v && M.v.players.find(x => x.uid === m.uid); if (p) p.connected = m.connected; break; }
@@ -404,6 +404,7 @@ function onMatchMsg(m) {
     case 'turn': M.v.turn = m.turn; M.v.scores = m.scores; M.v.snapVer = m.snapVer; M.off = m.now - Date.now(); onTurn(); break;
     case 'snap_begin': M.snap = { ver: m.ver, total: m.total, parts: [] }; break;
     case 'snap_chunk': if (M.snap && M.snap.ver === m.ver) { M.snap.parts[m.i] = m.data; if (M.snap.parts.filter(Boolean).length === M.snap.total) { const s = M.snap; M.snap = null; applySnapshot(s).then(() => { M.haveVer = s.ver; if (M.myTurn === 'waiting') beginMyTurn(); }).catch(e => { console.error('[onl] snapshot', e); toast('خطا در دریافت وضعیت بازی', 'bad'); }); } } break;
+    case 'chat': chatAdd(m); break;
     case 'result': M.finished = true; showResult(m); break;
   }
 }
@@ -419,7 +420,7 @@ function matchTick() {
   }
 }
 function routePhase() {
-  const v = M.v; if (!v) return;
+  const v = M.v; if (!v) return; chatSync();
   if (v.phase === 'pick') { show(); renderPick(); }
   else if (v.phase === 'build') { show(); renderBuild(); }
   else if (v.phase === 'rules') { show(); renderRules(); }
@@ -456,6 +457,69 @@ function renderRules() {
   setScr(`<div class="scr"><div class="head"><h2>📜 قوانین بازی</h2><span style="margin-right:auto" class="timer" id="mTimer">00:12</span></div><div class="scroll"><div class="clist">${R.map(r => `<div class="rule"><i>${r[0]}</i><span>${r[1]}</span></div>`).join('')}</div><button class="btn grn wide" style="margin-top:16px" data-a="ack">متوجه شدم ✔</button></div></div>`);
 }
 A.ack = d => { send({ type: 'ack' }); const b = document.querySelector('[data-a=ack]'); if (b) { b.disabled = true; b.textContent = 'منتظر بقیه بازیکنان…'; } };
+
+/* ===================== چت آنلاین (نام نمایشی + کشور انتخابی) ===================== */
+const CH = { msgs: [], seen: new Set(), open: false, unread: 0, last: 0 };
+function chReset() { CH.msgs = []; CH.seen = new Set(); CH.unread = 0; CH.open = false; const l = document.getElementById('chList'); if (l) l.innerHTML = ''; chBadge(); const p = document.getElementById('chPanel'); p && p.classList.remove('on'); }
+function chCountry(id) { return (id && S.cat && S.cat.countries) ? S.cat.countries.find(c => c.id === id) || null : null; }
+function chBadge() { const b = document.getElementById('chBadge'); if (!b) return; b.textContent = CH.unread > 9 ? '۹+' : fa(CH.unread); b.style.display = CH.unread ? 'grid' : 'none'; }
+function ensureChat() {
+  if (document.getElementById('onlChat')) return;
+  const st = document.createElement('style');
+  st.textContent = `#onlChat{position:fixed;left:10px;bottom:84px;z-index:2147483000;direction:rtl;font-family:inherit;display:none}
+#onlChat.on{display:block}
+#chFab{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(15,23,42,.92);color:#fff;font-size:22px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#chBadge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#ef4444;color:#fff;font-size:11px;font-style:normal;display:none;place-items:center;padding:0 4px}
+#chPanel{display:none;position:absolute;left:0;bottom:58px;width:min(86vw,330px);height:min(52vh,380px);background:rgba(10,16,30,.96);border:1px solid rgba(255,255,255,.2);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.6);flex-direction:column;overflow:hidden}
+#chPanel.on{display:flex}
+#chPanel .chh{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,.07);color:#fff;font-size:14px}
+#chPanel .chh button{background:none;border:0;color:#fff;font-size:16px}
+#chList{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.chm{max-width:88%;padding:6px 9px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;font-size:13px;line-height:1.5;word-break:break-word}
+.chm.me{align-self:flex-start;background:rgba(34,197,94,.22)}
+.chm.al{align-self:flex-start;background:rgba(59,130,246,.22)}
+.chm.en{align-self:flex-end;background:rgba(239,68,68,.22)}
+.chm .chw{display:flex;align-items:center;gap:5px;font-size:12px;opacity:.9;margin-bottom:2px}
+.chm .chw small{opacity:.7}
+#chForm{display:flex;gap:6px;padding:8px;border-top:1px solid rgba(255,255,255,.12)}
+#chInp{flex:1;min-width:0;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;padding:8px 10px;font-size:14px;direction:rtl;font-family:inherit}
+#chForm button{border:0;border-radius:10px;background:#22c55e;color:#fff;padding:0 14px;font-size:16px}`;
+  document.head.appendChild(st);
+  const d = document.createElement('div'); d.id = 'onlChat';
+  d.innerHTML = '<button id="chFab" type="button" aria-label="چت">💬<i id="chBadge"></i></button><div id="chPanel"><div class="chh"><b>💬 چت بازی</b><button id="chX" type="button">✕</button></div><div id="chList"></div><form id="chForm" autocomplete="off"><input id="chInp" maxlength="200" placeholder="پیام برای بازیکنان…"><button type="submit">➤</button></form></div>';
+  document.body.appendChild(d);
+  const toggle = on => { CH.open = on; document.getElementById('chPanel').classList.toggle('on', on); if (on) { CH.unread = 0; chBadge(); chRender(); setTimeout(() => { const i = document.getElementById('chInp'); i && i.focus(); }, 50); } };
+  document.getElementById('chFab').onclick = () => toggle(!CH.open);
+  document.getElementById('chX').onclick = () => toggle(false);
+  const inp = document.getElementById('chInp');
+  ['keydown', 'keyup', 'keypress'].forEach(ev => inp.addEventListener(ev, e => e.stopPropagation()));
+  document.getElementById('chForm').onsubmit = e => {
+    e.preventDefault(); const t = inp.value.trim(); if (!t) return;
+    if (Date.now() - CH.last < 700) return toast('کمی آهسته‌تر', 'bad');
+    CH.last = Date.now(); send({ type: 'chat', text: t.slice(0, 200) }); inp.value = '';
+  };
+}
+function chatSync() {
+  ensureChat(); const el = document.getElementById('onlChat');
+  const on = !!(M.v && M.ws && !M.finished && ['pick', 'build', 'rules', 'playing'].includes(M.v.phase));
+  el.classList.toggle('on', on);
+  if (!on) { const p = document.getElementById('chPanel'); p && p.classList.remove('on'); CH.open = false; }
+}
+function chRender() {
+  const l = document.getElementById('chList'); if (!l) return;
+  const me = M.v && M.v.players.find(p => p.uid === M.myUid);
+  l.innerHTML = CH.msgs.map(m => {
+    const c = chCountry(m.country), mine = m.uid === M.myUid, ally = me && m.side === me.side;
+    return `<div class="chm ${mine ? 'me' : ally ? 'al' : 'en'}"><div class="chw"><span>${c ? c.flag : '🏳️'}</span><b>${esc(m.name)}</b><small>${c ? esc(c.name) : ''}</small></div><div>${esc(m.text)}</div></div>`;
+  }).join('');
+  l.scrollTop = l.scrollHeight;
+}
+function chatAdd(m, quiet) {
+  if (!m || !m.id || CH.seen.has(m.id)) return; CH.seen.add(m.id); CH.msgs.push(m); if (CH.msgs.length > 80) CH.msgs.shift();
+  ensureChat();
+  if (CH.open) chRender();
+  else if (!quiet && m.uid !== M.myUid) { CH.unread++; chBadge(); const c = chCountry(m.country); toast(`${c ? c.flag : '💬'} ${m.name}: ${String(m.text).slice(0, 40)}`); }
+}
 
 /* ===================== پل اتصال به موتور بازی ===================== */
 const OM = { active: false, humans: new Set(), myTurn: false };
@@ -541,7 +605,7 @@ function beginMyTurn() {
   setBlock(false); drawHud(); toast('🟢 نوبت شماست', 'good');
 }
 function showResult(m) {
-  hide(); show(); OM.active = false; setBlock(false); const h = document.getElementById('onlHud'); h && h.classList.remove('on');
+  chatSync(); hide(); show(); OM.active = false; setBlock(false); const h = document.getElementById('onlHud'); h && h.classList.remove('on');
   const me = M.v && M.v.players.find(p => p.uid === M.myUid), win = m.winner !== null && me && me.side === m.winner, draw = m.winner === null;
   const sc = m.scores || [{ cities: 0 }, { cities: 0 }]; const mySide = me ? me.side : 0;
   setScr(`<div class="scr"><div class="center"><div style="font-size:84px">${draw ? '🤝' : win ? '🏆' : '💔'}</div><div class="ttl" style="font-size:28px">${draw ? 'مساوی' : win ? 'پیروزی!' : 'شکست'}</div>
