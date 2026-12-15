@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { makeD1, fakeState, sleep } from './shim.mjs';
+import { route } from '../src/api.js';
+import { ApiError } from '../src/util.js';
+import { MatchRoom } from '../src/matchroom.js';
+import { Matchmaker, Lobby } from '../src/matchmaker.js';
+import { CFG } from '../src/catalog.js';
+
+const env = { DB: makeD1(new URL('../schema.sql', import.meta.url).pathname), IAP_ENABLED: '1', IAP_MODE: 'sandbox', DEV_GRANTS: '1', TEAM_SIZE: '2' };
+// DOها در تست درون‌پردازشی
+const rooms = new Map(), lobbies = new Map(); let mm;
+const stub = (cls, store, make) => ({ idFromName: n => n, get: n => ({ fetch: (u, init) => { if (!store.has(n)) store.set(n, make()); return store.get(n).fetch(u instanceof Request ? u : new Request(u, init)); } }) });
+env.MATCHROOM = stub(MatchRoom, rooms, () => new MatchRoom(fakeState(), env));
+env.LOBBY = stub(Lobby, lobbies, () => new Lobby(fakeState(), env));
+mm = new Matchmaker(fakeState(), env); env.MATCHMAKER = { idFromName: () => 'g', get: () => ({ fetch: (u, i) => mm.fetch(u instanceof Request ? u : new Request(u, i)) }) };
+
+let n = 0, ok = 0;
+const t = async (name, fn) => { try { await fn(); ok++; console.log('  ✓', name); } catch (e) { console.log('  ✗', name, '\n   ', e.stack?.split('\n').slice(0, 4).join('\n    ')); n++; } };
+const call = async (method, path, { token, body, ip = '1.1.1.1' } = {}) => {
+  const url = new URL('https://x' + path);
+  const req = new Request(url, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), 'cf-connecting-ip': ip }, body: body ? JSON.stringify(body) : undefined });
+  try { const r = await route(req, env, url, {}); return { status: r.status, json: r.status === 101 ? null : await r.json(), res: r }; }
+  catch (e) { if (e instanceof ApiError) return { status: e.status, json: { error: e.code } }; throw e; }
+};
+const reg = async (d, u) => { const r = await call('POST', '/api/register', { body: { display_name: d, username: u, password: 'secret1' } }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.token; };
+const me = async tk => (await call('GET', '/api/me', { token: tk })).json;
+const ledgerOk = async uid => { const a = env.DB.raw.prepare('SELECT id,coins FROM accounts WHERE id=?').get(uid - 10000000); const s = env.DB.raw.prepare('SELECT COALESCE(SUM(amount),0) s FROM transactions WHERE account_id=?').get(a.id).s; assert.equal(s, a.coins, 'دفتر کل با موجودی نمی‌خواند'); };
+
+console.log('— حساب کاربری');
+let A, B, C;
+await t('ثبت‌نام + سکهٔ اولیه + uid عددی', async () => { A = await reg('علی‌رضا', 'ali_user'); const p = await me(A); assert.equal(p.coins, 500); assert.ok(p.uid > 10000000); await ledgerOk(p.uid); });
+await t('نام نمایشی/کاربری تکراری رد می‌شود', async () => {
+  assert.equal((await call('GET', '/api/check?kind=display&value=' + encodeURIComponent('علی‌رضا'))).json.available, false);
+  assert.equal((await call('GET', '/api/check?kind=username&value=ALI_user')).json.available, false);
+  assert.equal((await call('GET', '/api/check?kind=username&value=free_name')).json.available, true);
+  assert.equal((await call('POST', '/api/register', { body: { display_name: 'علی‌رضا', username: 'other_1', password: 'secret1' } })).status, 409);
+  assert.equal((await call('POST', '/api/register', { body: { display_name: 'Other', username: 'ali_user', password: 'secret1' } })).status, 409);
+});
+await t('ورود درست/غلط + محدودیت تلاش', async () => {
+  assert.equal((await call('POST', '/api/login', { body: { username: 'ali_user', password: 'bad' }, ip: '9.9.9.9' })).status, 401);
+  assert.equal((await call('POST', '/api/login', { body: { username: 'ali_user', password: 'secret1' }, ip: '9.9.9.9' })).status, 200);
+  let last; for (let i = 0; i < 10; i++) last = await call('POST', '/api/login', { body: { username: 'ali_user', password: 'x' }, ip: '8.8.8.8' });
+  assert.equal(last.status, 429);
+});
+await t('بدون توکن 401', async () => assert.equal((await call('GET', '/api/me')).status, 401));
+
+console.log('— سکه و فروشگاه (اتمیک)');
+await t('کاتالوگ: کشورهای رایگان طبق قانون (یک شهر، قدرت ۳۰–۵۰)', async () => {
+  const c = (await call('GET', '/api/catalog', { token: A })).json.countries; const free = c.filter(x => x.free);
+  assert.ok(free.length > 20); assert.ok(free.every(x => x.cities === 1 && x.power >= 30 && x.power <= 50 && x.price === 0));
+  assert.ok(c.filter(x => !x.free).every(x => x.price > 0)); assert.ok(c[0].power >= c[c.length - 1].power);
+});
+await t('موجودی ناکافی: هیچ چیز تغییر نمی‌کند', async () => {
+  const r = await call('POST', '/api/shop/purchase', { token: A, body: { country: 'RUS', idem: 'i1' } }); assert.equal(r.status, 402);
+  const p = await me(A); assert.equal(p.coins, 500); assert.equal(p.owned.length, 0); await ledgerOk(p.uid);
+});
+await t('خرید کشور + یگان ویژه با سبد؛ کسر دقیق؛ فعال‌شدن', async () => {
+  await call('POST', '/api/dev/grant', { token: A, body: { amount: 40000 } });
+  const r = await call('POST', '/api/shop/purchase', { token: A, body: { country: 'RUS', units: ['s400', 'tank_nuke'], idem: 'i2' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(r.json.total, 25000 + 4000 + 3800);
+  const p = r.json.profile; assert.equal(p.coins, 40500 - 32800); assert.deepEqual(p.owned.sort(), ['country:RUS', 'unit:s400', 'unit:tank_nuke']); await ledgerOk(p.uid);
+});
+await t('ارسال دوبارهٔ همان خرید و خرید تکراری رد می‌شود (بدون کسر دوباره)', async () => {
+  const before = (await me(A)).coins;
+  assert.equal((await call('POST', '/api/shop/purchase', { token: A, body: { country: 'RUS', idem: 'i2' } })).status, 409);
+  assert.equal((await call('POST', '/api/shop/purchase', { token: A, body: { units: ['tank_nuke'], idem: 'i3' } })).status, 409);
+  assert.equal((await me(A)).coins, before);
+});
+await t('یگان ویژهٔ کشور دیگر بدون داشتن آن کشور رد می‌شود', async () => assert.equal((await call('POST', '/api/shop/purchase', { token: A, body: { units: ['bomber_b2'], idem: 'i4' } })).status, 400));
+await t('تراکنش‌ها قابل مشاهده', async () => { const r = (await call('GET', '/api/transactions', { token: A })).json; assert.ok(r.items.length >= 3); assert.equal(r.items[0].kind, 'purchase'); assert.equal(r.items[0].amount, -32800); });
+await t('خرید همزمان: هرگز موجودی منفی نمی‌شود', async () => {
+  const T = await reg('Racer', 'racer_1'); await call('POST', '/api/dev/grant', { token: T, body: { amount: 3000 } });  // 3500 موجودی
+  const rs = await Promise.all(['TUR', 'FRA', 'DEU'].map((c, i) => call('POST', '/api/shop/purchase', { token: T, body: { country: c, idem: 'r' + i } })));
+  const p = await me(T); assert.ok(p.coins >= 0); await ledgerOk(p.uid);
+});
+await t('IAP: تأیید توکن، واریز یک‌باره، تکرار توکن دوباره واریز نمی‌کند، توکن جعلی رد', async () => {
+  const before = (await me(A)).coins;
+  assert.equal((await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_500', purchaseToken: 'FAKE' } })).status, 402);
+  const r = await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } }); assert.equal(r.json.coins, 1300);
+  const r2 = await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } }); assert.ok(r2.json.duplicate);
+  const B2 = await reg('Thief', 'thief_1'); assert.equal((await call('POST', '/api/iap/verify', { token: B2, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } })).status, 409);
+  const p = await me(A); assert.equal(p.coins, before + 1300); await ledgerOk(p.uid);
+});
+await t('تنظیمات در دیتابیس ذخیره و فیلتر می‌شود', async () => {
+  const r = await call('PUT', '/api/me/settings', { token: A, body: { settings: { quality: 'high', shadows: 'off', coins: 999999, evil: 'x' } } });
+  assert.deepEqual(r.json.settings, { quality: 'high', shadows: 'off' }); assert.deepEqual((await me(A)).settings, { quality: 'high', shadows: 'off' });
+});
+
+console.log('— دوستان و اتحاد');
+await t('درخواست دوستی، قبول، آنلاین/آفلاین', async () => {
+  B = await reg('Bahram', 'bahram_1'); const pb = await me(B), pa = await me(A);
+  assert.equal((await call('POST', '/api/friends/request', { token: A, body: { uid: pb.uid } })).status, 200);
+  assert.equal((await call('GET', '/api/friends', { token: B })).json.incoming.length, 1);
+  assert.equal((await call('POST', '/api/friends/respond', { token: B, body: { uid: pa.uid, accept: true } })).status, 200);
+  const f = (await call('GET', '/api/friends', { token: A })).json.friends; assert.equal(f.length, 1); assert.equal(f[0].online, true);
+  env.DB.raw.prepare('UPDATE accounts SET last_seen=0 WHERE id=?').run(pb.uid - 10000000);
+  assert.equal((await call('GET', '/api/friends', { token: A })).json.friends[0].online, false);
+  const s = (await call('GET', '/api/players/search?q=' + pb.uid, { token: A })).json.players; assert.equal(s[0].relation, 'accepted');
+});
+await t('ساخت اتحاد ۱۰۰۰ سکه؛ ناکافی رد؛ عضویت/اخراج/چت', async () => {
+  const poor = await call('POST', '/api/alliances', { token: B, body: { name: 'Wolves', tag: 'WLF' } }); assert.equal(poor.status, 402);
+  const before = (await me(A)).coins;
+  const r = await call('POST', '/api/alliances', { token: A, body: { name: 'عقاب‌ها', tag: 'EGL' } }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(r.json.profile.coins, before - 1000);
+  assert.equal((await call('POST', '/api/alliances', { token: A, body: { name: 'دیگر', tag: 'DGR' } })).status, 409);
+  const aid = r.json.alliance.id; assert.equal((await call('POST', `/api/alliances/${aid}/join`, { token: B })).json.joined, true);
+  assert.equal((await call('POST', `/api/alliances/${aid}/messages`, { token: B, body: { text: 'سلام' } })).status, 200);
+  assert.equal((await call('GET', `/api/alliances/${aid}/messages`, { token: A })).json.messages[0].text, 'سلام');
+  assert.equal((await call('POST', `/api/alliances/${aid}/kick`, { token: B, body: { uid: (await me(A)).uid } })).status, 403);
+  assert.equal((await call('POST', `/api/alliances/${aid}/kick`, { token: A, body: { uid: (await me(B)).uid } })).status, 200);
+  await ledgerOk((await me(A)).uid);
+});
+
+console.log('— بازی دوئل (اتاق بازی)');
+const connect = async (token, path) => { const r = await call('GET', path, { token }); return r; };
+async function play() {
+  const pa = await me(A), pb = await me(B), coinsA = pa.coins, coinsB = pb.coins;
+  // صف دوئل: دو سوکت
+  const mkReq = (acc, name) => new Request('https://do/ws', { headers: { 'x-acc': String(acc), 'x-name': encodeURIComponent(name) } });
+  const ra = await mm.fetch(mkReq(pa.uid - 10000000, 'A')), rb = await mm.fetch(mkReq(pb.uid - 10000000, 'B')); await sleep(50);
+  const sa = ra.webSocket, sb = rb.webSocket; const matchedA = sa.inbox.find(m => m.type === 'matched'); assert.ok(matchedA, 'مچ نشد'); const id = matchedA.matchId;
+  const room = rooms.get(id), S = () => room.S;
+  const open = async (user) => { const r = await room.fetch(new Request('https://do/ws', { headers: { 'x-acc': String(user.uid - 10000000), 'x-name': 'x' } })); return r.webSocket; };
+  const wa = await open(pa), wb = await open(pb); await sleep(30);
+  const send = (w, o) => w.peer.l.message.forEach(f => f({ data: JSON.stringify(o) })); await 0;
+  const from = (w, o) => { w.l.message; };
+  return { pa, pb, coinsA, coinsB, id, room, S, wa, wb };
+}
+await t('مچ‌میکینگ → اتاق → انتخاب کشور (یکتایی/قفل بودن) → بازی → برد و جایزه ۱۰۰ سکه', async () => {
+  const g = await play(); const { room, S, wa, wb, pa, pb } = g;
+  const say = (w, o) => w.peer.l.message.forEach(f => f({ data: JSON.stringify(o) })); // پیام از طرف کلاینت
+  const lastOf = (w, type) => [...w.inbox].reverse().find(m => m.type === type);
+  assert.equal(S().phase, 'pick');
+  say(wa, { type: 'pick', country: 'IRN' }); await sleep(20);                               // کشور قفل (نیاز به خرید)
+  assert.equal(lastOf(wa, 'pick_error').code, 'locked');
+  say(wa, { type: 'pick', country: 'RUS' }); await sleep(20); assert.equal(S().taken.RUS, pa.uid);  // A خریده است
+  say(wb, { type: 'pick', country: 'RUS' }); await sleep(20); assert.equal(lastOf(wb, 'pick_error').code, 'locked');
+  say(wb, { type: 'pick', country: 'VAT' }); await sleep(20); assert.equal(S().phase, 'build');
+  say(wa, { type: 'loaded' }); say(wb, { type: 'loaded' }); await sleep(20); assert.equal(S().phase, 'rules');
+  say(wa, { type: 'ack' }); say(wb, { type: 'ack' }); await sleep(20); assert.equal(S().phase, 'playing');
+  const first = S().order[S().turnIdx], fw = first === pa.uid - 10000000 ? wa : wb, sw = fw === wa ? wb : wa;
+  // بازیکن غیرِنوبت‌دار نمی‌تواند نوبت را تمام کند
+  say(sw, { type: 'turn_end', cities: {} }); await sleep(10); assert.equal(S().turnNo, 1);
+  // آپلود snapshot (دو تکه) و تمام‌کردن نوبت؛ تصرف یک شهر ایتالیا→کشور خود
+  say(fw, { type: 'snap_begin', total: 2 }); say(fw, { type: 'snap_chunk', i: 0, data: 'AAAA' }); say(fw, { type: 'snap_chunk', i: 1, data: 'BBBB' });
+  const myC = S().players[first].country, cityIT = Object.entries(S().cities).find(([, o]) => o === 'ITA')[0];
+  await sleep(10); say(fw, { type: 'turn_end', cities: { [cityIT]: myC } }); await sleep(30);
+  assert.equal(S().turnNo, 2); assert.equal(S().cities[cityIT], myC); assert.equal(S().snapVer, 1);
+  const got = sw.inbox.filter(m => m.type === 'snap_chunk').map(m => m.data); assert.deepEqual(got, ['AAAA', 'BBBB']);   // حریف snapshot را گرفت
+  // تقلب: نوبتِ دوم، تصرف شهر خودِ حریف به نفع AI/دیگران رد می‌شود
+  const myOwn = Object.entries(S().cities).find(([, o]) => o === myC)[0];
+  say(sw, { type: 'snap_begin', total: 1 }); say(sw, { type: 'snap_chunk', i: 0, data: 'CC' }); await sleep(10);
+  say(sw, { type: 'turn_end', cities: { [myOwn]: 'FRA' } }); await sleep(30); assert.notEqual(S().cities[myOwn], 'FRA');
+  // پایان زمان بازی → برنده بر اساس شهرها
+  S().endsAt = 1; await room.alarm(); await sleep(30);
+  assert.equal(S().phase, 'finished'); const res = lastOf(wa, 'result'); assert.equal(res.winner, S().players[first].side);
+  const winnerAcc = first, loserAcc = S().order.find(x => x !== first);
+  const wp = env.DB.raw.prepare('SELECT coins,wins,losses,games,duel_wins FROM accounts WHERE id=?'), lp = wp.get(loserAcc), wr = wp.get(winnerAcc);
+  const base = winnerAcc === pa.uid - 10000000 ? g.coinsA : g.coinsB; assert.equal(wr.coins, base + 100); assert.equal(wr.wins, 1); assert.equal(wr.duel_wins, 1); assert.equal(lp.losses, 1);
+  await ledgerOk(winnerAcc + 10000000); await ledgerOk(loserAcc + 10000000);
+  const { settleMatch } = await import('../src/matchroom.js'); await settleMatch(env.DB, S(), S().winner);   // تلاش دوباره: بی‌اثر
+  assert.equal(wp.get(winnerAcc).coins, base + 100); assert.equal(wp.get(winnerAcc).games, 1);
+});
+await t('انتخاب خودکار بعد از پایان ۶۰ ثانیه، از کشورهای باز همان بازیکن', async () => {
+  const g = await play(); const { room, S } = g; S().deadline = 1; await room.alarm(); await sleep(10);
+  assert.equal(S().phase, 'build'); const ps = Object.values(S().players);
+  assert.ok(ps.every(p => p.country && p.auto)); assert.notEqual(ps[0].country, ps[1].country);
+  for (const [acc, p] of Object.entries(S().players)) assert.ok(S().unlocked[acc].includes(p.country));
+});
+await t('تسلیم/قطع طولانی → حریف برنده و جایزه می‌گیرد', async () => {
+  const g = await play(); const { room, S, wa, wb } = g; const say = (w, o) => w.peer.l.message.forEach(f => f({ data: JSON.stringify(o) }));
+  S().deadline = 1; await room.alarm(); say(wa, { type: 'loaded' }); say(wb, { type: 'loaded' }); await sleep(10); say(wa, { type: 'ack' }); say(wb, { type: 'ack' }); await sleep(10);
+  assert.equal(S().phase, 'playing'); say(wb, { type: 'surrender' }); await sleep(40); assert.equal(S().phase, 'finished');
+  assert.equal(S().winner, S().players[g.pa.uid - 10000000].side);
+});
+
+console.log('— لابی تیمی (۲ در ۲ در تست)');
+await t('لابی، دعوت دوست، تکمیل و مچ دو تیم', async () => {
+  const mkU = async (d, u) => { const tk = await reg(d, u); return { tk, p: await me(tk) }; };
+  const [u1, u2, u3, u4] = [await mkU('Team1', 'team_u1'), await mkU('Team2', 'team_u2'), await mkU('Team3', 'team_u3'), await mkU('Team4', 'team_u4')];
+  const lobbyOf = async (leader, mems) => {
+    const id = (await call('POST', '/api/lobby/create', { token: leader.tk })).json.lobby_id; const socks = [];
+    const hdr = (u, inv) => new Request('https://do/ws', { headers: { 'x-acc': String(u.p.uid - 10000000), 'x-name': 'n', 'x-invited': inv ? '1' : '0' } });
+    const L = lobbies.get(id); socks.push((await L.fetch(hdr(leader, 0))).webSocket);
+    for (const m of mems) { await call('POST', `/api/lobby/${id}/invite`, { token: leader.tk, body: { uid: m.p.uid } }); socks.push((await L.fetch(hdr(m, 1))).webSocket); }
+    return { id, L, socks };
+  };
+  const l1 = await lobbyOf(u1, [u2]), l2 = await lobbyOf(u3, [u4]);
+  assert.equal(l1.L.view().members.length, 2);
+  // نفر سوم بدون دعوت وارد نمی‌شود
+  const rej = (await l1.L.fetch(new Request('https://do/ws', { headers: { 'x-acc': String(u3.p.uid - 10000000), 'x-name': 'n', 'x-invited': '0' } }))).webSocket; await sleep(10); assert.ok(rej.inbox.some(m => m.code === 'not_invited'));
+  const say = (w, o) => w.peer.l.message.forEach(f => f({ data: JSON.stringify(o) }));
+  say(l1.socks[0], { type: 'start' }); await sleep(30); assert.equal(l1.L.L.status, 'searching');
+  say(l2.socks[0], { type: 'start' }); await sleep(100);
+  const m1 = l1.socks[1].inbox.find(m => m.type === 'matched'), m2 = l2.socks[1].inbox.find(m => m.type === 'matched'); assert.ok(m1 && m1.matchId === m2.matchId);
+  const S = rooms.get(m1.matchId).S; const sides = Object.values(S.players).map(p => p.side);
+  assert.equal(sides.filter(x => x === 0).length, 2); assert.equal(sides.filter(x => x === 1).length, 2);
+  const s0 = Object.entries(S.players).filter(([, p]) => p.side === 0).map(([id]) => +id).sort();
+  assert.ok(JSON.stringify(s0) === JSON.stringify([u1, u2].map(u => u.p.uid - 10000000).sort()) || JSON.stringify(s0) === JSON.stringify([u3, u4].map(u => u.p.uid - 10000000).sort()), 'هم‌تیمی‌های لابی باید کنار هم باشند');
+});
+
+console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);
