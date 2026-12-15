@@ -224,12 +224,67 @@ async function verifyMyket(env, sku, purchaseToken) {
 
 return {verifyMyket};
 })();
+__m['gift'] = (() => {
+// کد هدیه — هیچ کدی در سورس/فایل بازی نیست؛ کدها و استفاده‌ها فقط در دیتابیس سرور (D1) نگهداری می‌شوند.
+// افزودن کد: INSERT INTO gift_codes(code,coins,created_at) VALUES('CODE',1000,strftime('%s','now')*1000) روی D1
+const { ApiError, now } = __m['util'];
+
+const GIFT_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS gift_codes (
+    code TEXT PRIMARY KEY, coins INTEGER NOT NULL CHECK (coins > 0),
+    max_uses INTEGER NOT NULL DEFAULT 0,      -- 0 = نامحدود (هر حساب فقط یک‌بار)
+    used INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+    expires_at INTEGER NOT NULL DEFAULT 0,    -- 0 = بدون انقضا
+    created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS gift_redemptions (
+    code TEXT NOT NULL, account_id INTEGER NOT NULL, coins INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY (code, account_id))`,
+];
+let ready = false;
+async function ensure(db) {
+  if (ready) return;
+  await db.batch(GIFT_SCHEMA.map(q => db.prepare(q)));   // فقط ساخت جدول؛ هیچ کدی در سورس نیست
+  ready = true;
+}
+const normCode = s => String(s || '').normalize('NFKC').replace(/[\s\-_]/g, '').toUpperCase().slice(0, 32);
+
+async function redeemGift(db, accId, raw) {
+  const code = normCode(raw);
+  if (!/^[A-Z0-9؀-ۿ]{3,32}$/.test(code)) throw new ApiError(400, 'bad_code', 'کد هدیه نامعتبر است');
+  await ensure(db);
+  const g = await db.prepare('SELECT * FROM gift_codes WHERE code=?').bind(code).first();
+  if (!g || !g.active) throw new ApiError(404, 'invalid_code', 'این کد هدیه وجود ندارد یا غیرفعال است');
+  const t = now();
+  if (g.expires_at && g.expires_at < t) throw new ApiError(410, 'expired_code', 'مهلت استفاده از این کد تمام شده است');
+  if (await db.prepare('SELECT 1 x FROM gift_redemptions WHERE code=? AND account_id=?').bind(code, accId).first()) throw new ApiError(409, 'already_used', 'شما قبلاً از این کد استفاده کرده‌اید');
+  if (g.max_uses && g.used >= g.max_uses) throw new ApiError(410, 'exhausted_code', 'ظرفیت استفاده از این کد تمام شده است');
+  // اتمیک: اگر هر مرحله رد شود هیچ‌چیز تغییر نمی‌کند (تکراری → UNIQUE کل batch را برمی‌گرداند)
+  let res;
+  try {
+    res = await db.batch([
+      db.prepare('UPDATE gift_codes SET used=used+1 WHERE code=? AND active=1 AND (max_uses=0 OR used<max_uses) AND (expires_at=0 OR expires_at>=?)').bind(code, t),
+      db.prepare('INSERT INTO gift_redemptions(code,account_id,coins,created_at) SELECT ?,?,?,? WHERE changes()=1').bind(code, accId, g.coins, t),
+      db.prepare(`INSERT INTO transactions(account_id,kind,amount,balance_after,title,meta,idem_key,created_at)
+        SELECT id,'gift',?,coins+?,?,?,?,? FROM accounts WHERE id=? AND banned=0 AND changes()=1`).bind(g.coins, g.coins, 'کد هدیه ' + code, JSON.stringify({ code }), `gift:${code}:${accId}`, t, accId),
+      db.prepare('UPDATE accounts SET coins=coins+? WHERE id=? AND banned=0 AND changes()=1').bind(g.coins, accId),
+    ]);
+  } catch (e) {
+    if (/UNIQUE|constraint/i.test(String(e && (e.message || e)))) throw new ApiError(409, 'already_used', 'شما قبلاً از این کد استفاده کرده‌اید');
+    throw e;
+  }
+  if (!res[3].meta.changes) throw new ApiError(409, 'not_redeemed', 'کد قابل استفاده نیست؛ دوباره تلاش کنید');
+  return { code, coins: g.coins };
+}
+
+return {GIFT_SCHEMA,normCode,redeemGift};
+})();
 __m['api'] = (() => {
 const { ApiError, J, body, now, nameKey, uidOf, idOfUid, UID_BASE } = __m['util'];
 const { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS, ability, itemKey } = __m['catalog'];
 const auth = __m['auth'];
 const { credit, purchase } = __m['wallet'];
 const { verifyMyket } = __m['iap'];
+const { redeemGift } = __m['gift'];
 
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
@@ -363,6 +418,13 @@ async function route(req, env, url, ctx) {
     }
     await purchase(db, me.id, total, 'خرید: ' + lines.join('، '), `buy:${me.id}:${idem}`, items, { items, total });
     return J({ ok: true, total, items, profile: await getProfile(db, me.id) });
+  }
+  // ---------- کد هدیه (بررسی و فعال‌سازی فقط در سرور) ----------
+  if (m === 'POST' && p === '/api/gift/redeem') {
+    await rateLimit2(db, 'gift:' + me.id, 8, 60_000);
+    const b = await body(req);
+    const r = await redeemGift(db, me.id, b.code);
+    return J({ ok: true, code: r.code, coins: r.coins, profile: await getProfile(db, me.id) });
   }
   // ---------- خرید سکه (درون‌برنامه‌ای مایکت) ----------
   if (m === 'POST' && p === '/api/iap/verify') {
@@ -584,18 +646,35 @@ const { CFG } = __m['catalog'];
 
 const wsPair = () => { const p = new WebSocketPair(); return Object.values(p); };
 const teamSize = env => Math.max(1, Math.min(4, Number(env.TEAM_SIZE) || 4));
+const BOT_NAMES = ['گدرت', 'گویم', 'F.B.I', 'C.I.A', 'gameover', 'آذرخش', 'سایه', 'آرتمیس', 'نوا', 'شبح'];
+const botId = () => 2_000_000_000 + Math.floor(Math.random() * 1_000_000_000);
+async function makeBot(env, humanIds = [], mode = 'duel') {
+  let wins = 0, losses = 0;
+  if (humanIds.length) {
+    const rows = await env.DB.prepare(`SELECT wins,losses FROM accounts WHERE id IN (${humanIds.map(() => '?').join(',')})`).bind(...humanIds).all();
+    for (const r of rows.results || []) { wins += r.wins || 0; losses += r.losses || 0; }
+  }
+  const experience = wins / Math.max(1, wins + losses);
+  const skill = Math.max(0.25, Math.min(0.82, 0.42 + (wins - losses) * 0.012 + (experience - 0.5) * 0.18 + (Math.random() - 0.5) * 0.16));
+  return { id: botId(), name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], bot: true, skill, botMode: mode };
+}
+const addBots = async (env, side, count, humanIds, mode) => {
+  const out = [...side]; for (let i = 0; i < count; i++) out.push(await makeBot(env, humanIds, mode)); return out;
+}
 
 async function createMatch(env, mode, sides) {
+  const usedNames = new Set(sides.flat().filter(m => !m.bot).map(m => m.name));
+  for (const m of sides.flat().filter(x => x.bot)) { if (usedNames.has(m.name)) m.name = BOT_NAMES.find(n => !usedNames.has(n)) || `${m.name}${Math.floor(Math.random() * 90 + 10)}`; usedNames.add(m.name); }
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20), t = now();
   const stmts = [env.DB.prepare("INSERT INTO matches(id,mode,status,created_at) VALUES(?,?,'active',?)").bind(id, mode, t)];
-  sides.forEach((side, s) => side.forEach(m => stmts.push(env.DB.prepare('INSERT INTO match_players(match_id,account_id,side) VALUES(?,?,?)').bind(id, m.id, s))));
+  sides.forEach((side, s) => side.filter(m => !m.bot).forEach(m => stmts.push(env.DB.prepare('INSERT INTO match_players(match_id,account_id,side) VALUES(?,?,?)').bind(id, m.id, s))));
   await env.DB.batch(stmts);
   await env.MATCHROOM.get(env.MATCHROOM.idFromName(id)).fetch('https://do/init', { method: 'POST', body: JSON.stringify({ id, mode, sides }) });
   return id;
 }
 
 class Matchmaker {
-  constructor(state, env) { this.env = env; this.duel = []; this.parties = []; }
+  constructor(state, env) { this.env = env; this.st = state; this.duel = []; this.parties = []; this.alarmAt = 0; }
   async fetch(req) {
     const u = new URL(req.url);
     if (u.pathname === '/ws') {
@@ -603,6 +682,7 @@ class Matchmaker {
       const [client, server] = wsPair(); server.accept();
       this.duel = this.duel.filter(e => e.acc !== acc);                 // هر بازیکن یک جایگاه
       const e = { acc, name, ws: server, t: now() }; this.duel.push(e);
+      if (!this.alarmAt) { this.alarmAt = now() + 12000; this.st?.storage?.setAlarm?.(this.alarmAt).catch?.(() => {}); }
       server.send(JSON.stringify({ type: 'queued', mode: 'duel' }));
       const leave = () => { this.duel = this.duel.filter(x => x !== e); };
       server.addEventListener('close', leave); server.addEventListener('error', leave);
@@ -613,10 +693,48 @@ class Matchmaker {
     if (u.pathname === '/enqueue-party') {
       const b = await req.json();
       this.parties = this.parties.filter(p => p.lobbyId !== b.lobbyId); this.parties.push({ ...b, t: now() });
-      await this.tryTeam(); return new Response('ok');
+      await this.tryTeam(); if (this.parties.length && !this.alarmAt) { this.alarmAt = now() + 15000; this.st?.storage?.setAlarm?.(this.alarmAt).catch?.(() => {}); } return new Response('ok');
     }
     if (u.pathname === '/dequeue-party') { const b = await req.json(); this.parties = this.parties.filter(p => p.lobbyId !== b.lobbyId); return new Response('ok'); }
     return new Response('nf', { status: 404 });
+  }
+  async alarm() {
+    this.alarmAt = 0;
+    this.duel = this.duel.filter(x => x.ws && x.ws.readyState !== 3);
+    if (this.duel.length === 1) {
+      const h = this.duel.shift();
+      try {
+        const bot = await makeBot(this.env, [h.acc], 'duel');
+        const id = await createMatch(this.env, 'duel', [[{ id: h.acc, name: h.name }], [bot]]);
+        h.ws.send(JSON.stringify({ type: 'matched', matchId: id, opponent: { uid: uidOf(bot.id), name: bot.name } }));
+        h.ws.close(1000, 'matched');
+      } catch (e) { console.error('bot duel fallback', e); try { h.ws.send(JSON.stringify({ type: 'error', code: 'match_failed' })); h.ws.close(); } catch {} }
+    } else if (this.duel.length) await this.tryDuel();
+    if (this.parties.length) {
+      const N = teamSize(this.env), queued = this.parties.splice(0, 16), remaining = [], assigned = [];
+      const sides = [[], []], ids = queued.flatMap(p => (p.members || []).map(m => m.id));
+      for (const p of queued) {
+        const members = p.members || [];
+        const pick = sides[0].length <= sides[1].length ? 0 : 1;
+        const target = sides[pick].length + members.length <= N ? pick : (sides[1 - pick].length + members.length <= N ? 1 - pick : -1);
+        if (target < 0) remaining.push(p);
+        else { sides[target].push(...members); assigned.push(p); }
+      }
+      this.parties.push(...remaining);
+      if (sides[0].length || sides[1].length) {
+        const hasTwoSides = sides[0].length > 0 && sides[1].length > 0;
+        const humansA = sides[0].length ? sides[0] : [];
+        const humansB = sides[1].length ? sides[1] : [];
+        const full = hasTwoSides
+          ? await Promise.all([0, 1].map(async side => addBots(this.env, sides[side], Math.max(0, N - sides[side].length), ids, 'team')))
+          : [await addBots(this.env, humansA.length ? humansA : humansB, N - (humansA.length || humansB.length), ids, 'team'), await addBots(this.env, [], N, ids, 'team')];
+        try {
+          const id = await createMatch(this.env, 'team', full);
+          for (const p of assigned) await this.env.LOBBY.get(this.env.LOBBY.idFromName(p.lobbyId)).fetch('https://do/matched', { method: 'POST', body: JSON.stringify({ matchId: id }) }).catch(() => {});
+        } catch (e) { console.error('bot team fallback', e); this.parties.unshift(...assigned); }
+      }
+    }
+    if (this.duel.length || this.parties.length) { this.alarmAt = now() + 12000; await this.st.storage.setAlarm(this.alarmAt); }
   }
   async tryDuel() {
     while (this.duel.length >= 2) {
@@ -710,7 +828,7 @@ return {Matchmaker,Lobby};
 __m['matchroom'] = (() => {
 // اتاق بازی آنلاین: انتخاب کشور (۶۰ ثانیه) → ساخت جهان → قوانین → بازی (نوبت ۳ دقیقه، کل ۳۰ دقیقه)
 // سرور مرجع زمان، نوبت، یکتایی کشورها، امتیاز و پاداش است. وضعیت بازی (snapshot) فقط بین بازیکنان رله می‌شود.
-const { CFG, COUNTRY_MAP } = __m['catalog'];
+const { CFG, COUNTRY_MAP, COUNTRY_LIST } = __m['catalog'];
 const { CITIES } = __m['gamedata'];
 const { unlockedCountries } = __m['api'];
 const { now, uidOf } = __m['util'];
@@ -720,6 +838,7 @@ const MAX_CHUNKS = 80, MAX_CHUNK_LEN = 140_000, MAX_CITY_CHANGES = 60, GRACE_MS 
 async function settleMatch(db, S, winnerSide) {
   const t = now(); const stmts = [];
   for (const [accId, p] of Object.entries(S.players)) {
+    if (p.bot) continue; // حساب‌های بات مصنوعی‌اند و در آمار/دفترکل کاربران ثبت نمی‌شوند
     const res = winnerSide === null ? 'draw' : (p.side === winnerSide && !p.forfeited) ? 'win' : 'loss';
     const reward = res === 'win' ? CFG.REWARD[S.mode] : 0, a = +accId;
     const w = res === 'win' ? 1 : 0, l = res === 'loss' ? 1 : 0, k = S.mode === 'duel' ? 'duel' : 'team';
@@ -764,8 +883,8 @@ class MatchRoom {
   async init({ id, mode, sides }) {
     const players = {}, unlocked = {};
     for (let s = 0; s < 2; s++) for (const m of sides[s]) {
-      players[m.id] = { name: m.name, side: s, country: null, loaded: false, ack: false, connected: false, lastSeen: now(), forfeited: false, haveVer: 0 };
-      unlocked[m.id] = [...await unlockedCountries(this.env.DB, m.id)];
+      players[m.id] = { name: m.name, side: s, country: null, loaded: !!m.bot, ack: !!m.bot, connected: false, lastSeen: now(), forfeited: false, haveVer: 0, bot: !!m.bot, skill: m.skill || 0.5 };
+      unlocked[m.id] = m.bot ? COUNTRY_LIST.map(c => c.id) : [...await unlockedCountries(this.env.DB, m.id)];
     }
     const cities = {}; for (const [cid, c] of Object.entries(CITIES)) cities[cid] = c.o;
     this.S = { id, mode, phase: 'pick', deadline: now() + CFG.PICK_SECONDS * 1000, seed: Math.floor(Math.random() * 2 ** 31), players, unlocked, taken: {}, order: [], turnIdx: 0, turnNo: 0, turnDeadline: 0, endsAt: 0, cities, snapVer: 0, pending: null, scores: [null, null], finished: false };
@@ -776,7 +895,7 @@ class MatchRoom {
   schedule() {
     const S = this.S; if (!S || S.phase === 'finished') return;
     let t = S.deadline;
-    if (S.phase === 'playing') t = Math.min(S.endsAt, S.turnDeadline + GRACE_MS, now() + 5000);
+    if (S.phase === 'playing') t = S.players[S.order[S.turnIdx]]?.bot ? Math.min(S.endsAt, now() + 2500 + Math.floor(Math.random() * 1800)) : Math.min(S.endsAt, S.turnDeadline + GRACE_MS, now() + 5000);
     return this.st.storage.setAlarm(Math.max(now() + 200, t));
   }
   sendTo(acc, msg) { const s = this.socks.get(acc); if (s) { const d = JSON.stringify(msg); for (const w of s) try { w.send(d); } catch {} } }
@@ -786,13 +905,13 @@ class MatchRoom {
     return {
       id: S.id, mode: S.mode, phase: S.phase, deadline: S.deadline, seed: S.seed, now: now(),
       me: { uid: uidOf(acc), side: me.side, country: me.country },
-      players: Object.entries(S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })),
+      players: Object.entries(S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited, bot: !!p.bot, skill: p.bot ? p.skill : undefined })),
       unlocked: S.unlocked[acc], taken: S.taken,
       order: S.order.map(uidOf), turn: S.phase === 'playing' ? { uid: uidOf(S.order[S.turnIdx]), n: S.turnNo, deadline: S.turnDeadline } : null,
-      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, chat: (S.chat || []).slice(-40), cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
+      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, cities: S.cities, chat: (S.chat || []).slice(-40), cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
     };
   }
-  pubPlayers() { return Object.entries(this.S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })); }
+  pubPlayers() { return Object.entries(this.S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited, bot: !!p.bot, skill: p.bot ? p.skill : undefined })); }
   sideOfCountry() { const m = {}; for (const p of Object.values(this.S.players)) if (p.country) m[p.country] = p.side; return m; }
   scores() {
     const sc = this.sideOfCountry(), r = [{ cities: 0, levels: 0 }, { cities: 0, levels: 0 }];
@@ -812,13 +931,13 @@ class MatchRoom {
         if (!COUNTRY_MAP[c]) return this.sendTo(acc, { type: 'pick_error', code: 'bad_country' });
         if (!S.unlocked[acc].includes(c)) return this.sendTo(acc, { type: 'pick_error', code: 'locked', message: 'این کشور برای شما باز نیست' });
         if (S.taken[c]) return this.sendTo(acc, { type: 'pick_error', code: 'taken', message: 'این کشور قبلاً انتخاب شده' });
-        p.country = c; S.taken[c] = uidOf(acc); await this.save();
+        p.country = c; S.taken[c] = uidOf(acc); this.assignBotCountries(); await this.save();
         this.bcast({ type: 'picked', uid: uidOf(acc), country: c });
         if (Object.values(S.players).every(x => x.country)) await this.toBuild();
         return;
       }
-      case 'loaded': if (S.phase === 'build') { p.loaded = true; await this.save(); this.bcast({ type: 'loaded', uid: uidOf(acc) }); if (Object.values(S.players).every(x => x.loaded || x.forfeited)) await this.toRules(); } return;
-      case 'ack': if (S.phase === 'rules') { p.ack = true; await this.save(); if (Object.values(S.players).every(x => x.ack || x.forfeited)) await this.startPlaying(); } return;
+      case 'loaded': if (S.phase === 'build') { p.loaded = true; await this.save(); this.bcast({ type: 'loaded', uid: uidOf(acc) }); if (Object.values(S.players).every(x => x.bot || x.loaded || x.forfeited)) await this.toRules(); } return;
+      case 'ack': if (S.phase === 'rules') { p.ack = true; await this.save(); if (Object.values(S.players).every(x => x.bot || x.ack || x.forfeited)) await this.startPlaying(); } return;
       case 'snap_begin': {
         if (S.phase !== 'playing' || S.order[S.turnIdx] !== acc) return;
         const total = Math.trunc(+m.total); if (!(total >= 1 && total <= MAX_CHUNKS)) return;
@@ -865,9 +984,10 @@ class MatchRoom {
     for (const [cid, old] of Object.entries(S.cities)) {
       const nw = rep[cid]; if (typeof nw !== 'string' || nw === old || !COUNTRY_MAP[nw]) continue;
       const so = sc[old], sn = sc[nw]; let ok = false;
-      if (so === undefined) ok = sn === mine || sn === undefined;
-      else if (so === mine) ok = sn === undefined || sn === mine;
-      else ok = sn === mine;
+      const botSide = Object.values(S.players).find(p => p.bot && p.country === nw)?.side;
+      if (so === undefined) ok = sn === mine || sn === undefined || botSide !== undefined;
+      else if (so === mine) ok = sn === undefined || sn === mine || botSide !== undefined;
+      else ok = sn === mine || botSide !== undefined;
       if (ok && n < MAX_CITY_CHANGES) { S.cities[cid] = nw; n++; }
     }
     S.scores = this.scores();
@@ -888,7 +1008,7 @@ class MatchRoom {
     const next = S.order[S.turnIdx], np = S.players[next];
     S.turnDeadline = now() + (np.connected ? CFG.TURN_SECONDS * 1000 : 6000);
     await this.save();
-    this.bcast({ type: 'turn', turn: { uid: uidOf(next), n: S.turnNo, deadline: S.turnDeadline }, scores: S.scores, snapVer: S.snapVer, now: now() });
+    this.bcast({ type: 'turn', turn: { uid: uidOf(next), n: S.turnNo, deadline: S.turnDeadline }, scores: S.scores, snapVer: S.snapVer, cities: S.cities, now: now() });
     await this.pushSnapshotIfNeeded(next); this.schedule();
   }
   async pushSnapshotIfNeeded(acc) {
@@ -901,19 +1021,34 @@ class MatchRoom {
     p.haveVer = S.snapVer; await this.save();
   }
 
+  assignBotCountries() {
+    const S = this.S;
+    for (const [acc, p] of Object.entries(S.players)) {
+      if (!p.bot || p.country) continue;
+      const free = (S.unlocked[acc] || []).filter(c => !S.taken[c]);
+      if (!free.length) continue;
+      const target = 35 + p.skill * 65;
+      const ranked = free.slice().sort((a, b) => Math.abs((COUNTRY_MAP[a]?.power || 50) - target) - Math.abs((COUNTRY_MAP[b]?.power || 50) - target));
+      const c = ranked[Math.floor(Math.random() * Math.min(4, ranked.length))] || ranked[0];
+      p.country = c; p.auto = true; S.taken[c] = uidOf(+acc);
+      this.bcast({ type: 'picked', uid: uidOf(+acc), country: c });
+    }
+    S.scores = this.scores();
+  }
   async toBuild() {
     const S = this.S; if (S.phase !== 'pick') return;
+    this.assignBotCountries();
     for (const [acc, p] of Object.entries(S.players)) if (!p.country) {      // انتخاب خودکار و تصادفی از کشورهای باز برای آن بازیکن
       const free = S.unlocked[acc].filter(c => !S.taken[c]);
-      const c = free[Math.floor(Math.random() * free.length)]; p.country = c; S.taken[c] = uidOf(+acc); p.auto = true;
+      const c = p.bot ? (free.slice().sort((a, b) => Math.abs((COUNTRY_MAP[a]?.power || 50) - (35 + p.skill * 65)) - Math.abs((COUNTRY_MAP[b]?.power || 50) - (35 + p.skill * 65)))[Math.floor(Math.random() * Math.min(4, free.length))] || free[0]) : free[Math.floor(Math.random() * free.length)]; p.country = c; S.taken[c] = uidOf(+acc); p.auto = true;
     }
-    S.phase = 'build'; S.deadline = now() + CFG.BUILD_MAX_SECONDS * 1000; await this.save();
-    this.bcast({ type: 'phase', phase: 'build', deadline: S.deadline, seed: S.seed, players: this.pubPlayers() });
+    S.scores = this.scores(); S.phase = 'build'; S.deadline = now() + CFG.BUILD_MAX_SECONDS * 1000; await this.save();
+    this.bcast({ type: 'phase', phase: 'build', deadline: S.deadline, seed: S.seed, players: this.pubPlayers(), scores: S.scores, cities: S.cities });
     this.schedule();
   }
   async toRules() {
     const S = this.S; if (S.phase !== 'build') return;
-    for (const p of Object.values(S.players)) if (!p.loaded && !p.connected) p.forfeited = true;
+    for (const p of Object.values(S.players)) if (!p.bot && !p.loaded && !p.connected) p.forfeited = true;
     S.phase = 'rules'; S.deadline = now() + CFG.RULES_SECONDS * 1000; await this.save();
     this.bcast({ type: 'phase', phase: 'rules', deadline: S.deadline }); this.schedule();
   }
@@ -925,7 +1060,7 @@ class MatchRoom {
     S.order = order; S.turnIdx = 0; S.turnNo = 1; S.phase = 'playing';
     while (S.players[order[S.turnIdx]].forfeited) S.turnIdx = (S.turnIdx + 1) % order.length;
     S.endsAt = now() + CFG.GAME_SECONDS * 1000; S.turnDeadline = now() + CFG.TURN_SECONDS * 1000; await this.save();
-    this.bcast({ type: 'phase', phase: 'playing', order: order.map(uidOf), turn: { uid: uidOf(order[S.turnIdx]), n: 1, deadline: S.turnDeadline }, endsAt: S.endsAt, now: now() });
+    this.bcast({ type: 'phase', phase: 'playing', order: order.map(uidOf), turn: { uid: uidOf(order[S.turnIdx]), n: 1, deadline: S.turnDeadline }, endsAt: S.endsAt, scores: S.scores, cities: S.cities, now: now() });
     this.schedule();
   }
   async checkAllGone() {
@@ -945,12 +1080,22 @@ class MatchRoom {
     const keys = []; for (let i = 0; i < MAX_CHUNKS; i++) keys.push(`snap:${S.snapVer}:${i}`); await this.st.storage.delete(keys);
     await this.st.storage.deleteAlarm();
   }
+  async runBotTurn(acc) {
+    const S = this.S, bot = S.players[acc];
+    if (!bot?.bot || S.phase !== 'playing' || S.order[S.turnIdx] !== acc) return;
+    if (now() >= S.endsAt) return this.finish(undefined, 'time');
+    // کشور بات در موتور بازی توسط runCountryAI اداره شده است؛ این نوبت فقط نوبت‌بندی سرور را جلو می‌برد.
+    if (await this.checkEnd()) return;
+    await this.advanceTurn();
+  }
   async alarm() {
     await this.ready; const S = this.S; if (!S) return; const t = now();
     if (S.phase === 'pick' && t >= S.deadline) await this.toBuild();
     else if (S.phase === 'build' && t >= S.deadline) await this.toRules();
     else if (S.phase === 'rules' && t >= S.deadline) await this.startPlaying();
     else if (S.phase === 'playing') {
+      const currentId = S.order[S.turnIdx];
+      if (S.players[currentId]?.bot) { await this.runBotTurn(currentId); return; }
       for (const p of Object.values(S.players)) if (!p.connected && !p.forfeited && t - p.lastSeen > DISCONNECT_FORFEIT_MS) p.forfeited = true;
       if (await this.checkAllGone()) return;
       if (t >= S.endsAt) return this.finish(undefined, 'time');

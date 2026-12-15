@@ -1,6 +1,6 @@
 // اتاق بازی آنلاین: انتخاب کشور (۶۰ ثانیه) → ساخت جهان → قوانین → بازی (نوبت ۳ دقیقه، کل ۳۰ دقیقه)
 // سرور مرجع زمان، نوبت، یکتایی کشورها، امتیاز و پاداش است. وضعیت بازی (snapshot) فقط بین بازیکنان رله می‌شود.
-import { CFG, COUNTRY_MAP } from './catalog.js';
+import { CFG, COUNTRY_MAP, COUNTRY_LIST } from './catalog.js';
 import { CITIES } from './gamedata.js';
 import { unlockedCountries } from './api.js';
 import { now, uidOf } from './util.js';
@@ -10,6 +10,7 @@ const MAX_CHUNKS = 80, MAX_CHUNK_LEN = 140_000, MAX_CITY_CHANGES = 60, GRACE_MS 
 export async function settleMatch(db, S, winnerSide) {
   const t = now(); const stmts = [];
   for (const [accId, p] of Object.entries(S.players)) {
+    if (p.bot) continue; // حساب‌های بات مصنوعی‌اند و در آمار/دفترکل کاربران ثبت نمی‌شوند
     const res = winnerSide === null ? 'draw' : (p.side === winnerSide && !p.forfeited) ? 'win' : 'loss';
     const reward = res === 'win' ? CFG.REWARD[S.mode] : 0, a = +accId;
     const w = res === 'win' ? 1 : 0, l = res === 'loss' ? 1 : 0, k = S.mode === 'duel' ? 'duel' : 'team';
@@ -54,8 +55,8 @@ export class MatchRoom {
   async init({ id, mode, sides }) {
     const players = {}, unlocked = {};
     for (let s = 0; s < 2; s++) for (const m of sides[s]) {
-      players[m.id] = { name: m.name, side: s, country: null, loaded: false, ack: false, connected: false, lastSeen: now(), forfeited: false, haveVer: 0 };
-      unlocked[m.id] = [...await unlockedCountries(this.env.DB, m.id)];
+      players[m.id] = { name: m.name, side: s, country: null, loaded: !!m.bot, ack: !!m.bot, connected: false, lastSeen: now(), forfeited: false, haveVer: 0, bot: !!m.bot, skill: m.skill || 0.5 };
+      unlocked[m.id] = m.bot ? COUNTRY_LIST.map(c => c.id) : [...await unlockedCountries(this.env.DB, m.id)];
     }
     const cities = {}; for (const [cid, c] of Object.entries(CITIES)) cities[cid] = c.o;
     this.S = { id, mode, phase: 'pick', deadline: now() + CFG.PICK_SECONDS * 1000, seed: Math.floor(Math.random() * 2 ** 31), players, unlocked, taken: {}, order: [], turnIdx: 0, turnNo: 0, turnDeadline: 0, endsAt: 0, cities, snapVer: 0, pending: null, scores: [null, null], finished: false };
@@ -66,7 +67,7 @@ export class MatchRoom {
   schedule() {
     const S = this.S; if (!S || S.phase === 'finished') return;
     let t = S.deadline;
-    if (S.phase === 'playing') t = Math.min(S.endsAt, S.turnDeadline + GRACE_MS, now() + 5000);
+    if (S.phase === 'playing') t = S.players[S.order[S.turnIdx]]?.bot ? Math.min(S.endsAt, now() + 2500 + Math.floor(Math.random() * 1800)) : Math.min(S.endsAt, S.turnDeadline + GRACE_MS, now() + 5000);
     return this.st.storage.setAlarm(Math.max(now() + 200, t));
   }
   sendTo(acc, msg) { const s = this.socks.get(acc); if (s) { const d = JSON.stringify(msg); for (const w of s) try { w.send(d); } catch {} } }
@@ -76,13 +77,13 @@ export class MatchRoom {
     return {
       id: S.id, mode: S.mode, phase: S.phase, deadline: S.deadline, seed: S.seed, now: now(),
       me: { uid: uidOf(acc), side: me.side, country: me.country },
-      players: Object.entries(S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })),
+      players: Object.entries(S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited, bot: !!p.bot, skill: p.bot ? p.skill : undefined })),
       unlocked: S.unlocked[acc], taken: S.taken,
       order: S.order.map(uidOf), turn: S.phase === 'playing' ? { uid: uidOf(S.order[S.turnIdx]), n: S.turnNo, deadline: S.turnDeadline } : null,
-      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, chat: (S.chat || []).slice(-40), cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
+      endsAt: S.endsAt, scores: S.scores, snapVer: S.snapVer, cities: S.cities, chat: (S.chat || []).slice(-40), cfg: { turn: CFG.TURN_SECONDS, game: CFG.GAME_SECONDS },
     };
   }
-  pubPlayers() { return Object.entries(this.S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited })); }
+  pubPlayers() { return Object.entries(this.S.players).map(([id, p]) => ({ uid: uidOf(+id), name: p.name, side: p.side, country: p.country, connected: p.connected, forfeited: p.forfeited, bot: !!p.bot, skill: p.bot ? p.skill : undefined })); }
   sideOfCountry() { const m = {}; for (const p of Object.values(this.S.players)) if (p.country) m[p.country] = p.side; return m; }
   scores() {
     const sc = this.sideOfCountry(), r = [{ cities: 0, levels: 0 }, { cities: 0, levels: 0 }];
@@ -102,13 +103,13 @@ export class MatchRoom {
         if (!COUNTRY_MAP[c]) return this.sendTo(acc, { type: 'pick_error', code: 'bad_country' });
         if (!S.unlocked[acc].includes(c)) return this.sendTo(acc, { type: 'pick_error', code: 'locked', message: 'این کشور برای شما باز نیست' });
         if (S.taken[c]) return this.sendTo(acc, { type: 'pick_error', code: 'taken', message: 'این کشور قبلاً انتخاب شده' });
-        p.country = c; S.taken[c] = uidOf(acc); await this.save();
+        p.country = c; S.taken[c] = uidOf(acc); this.assignBotCountries(); await this.save();
         this.bcast({ type: 'picked', uid: uidOf(acc), country: c });
         if (Object.values(S.players).every(x => x.country)) await this.toBuild();
         return;
       }
-      case 'loaded': if (S.phase === 'build') { p.loaded = true; await this.save(); this.bcast({ type: 'loaded', uid: uidOf(acc) }); if (Object.values(S.players).every(x => x.loaded || x.forfeited)) await this.toRules(); } return;
-      case 'ack': if (S.phase === 'rules') { p.ack = true; await this.save(); if (Object.values(S.players).every(x => x.ack || x.forfeited)) await this.startPlaying(); } return;
+      case 'loaded': if (S.phase === 'build') { p.loaded = true; await this.save(); this.bcast({ type: 'loaded', uid: uidOf(acc) }); if (Object.values(S.players).every(x => x.bot || x.loaded || x.forfeited)) await this.toRules(); } return;
+      case 'ack': if (S.phase === 'rules') { p.ack = true; await this.save(); if (Object.values(S.players).every(x => x.bot || x.ack || x.forfeited)) await this.startPlaying(); } return;
       case 'snap_begin': {
         if (S.phase !== 'playing' || S.order[S.turnIdx] !== acc) return;
         const total = Math.trunc(+m.total); if (!(total >= 1 && total <= MAX_CHUNKS)) return;
@@ -155,9 +156,10 @@ export class MatchRoom {
     for (const [cid, old] of Object.entries(S.cities)) {
       const nw = rep[cid]; if (typeof nw !== 'string' || nw === old || !COUNTRY_MAP[nw]) continue;
       const so = sc[old], sn = sc[nw]; let ok = false;
-      if (so === undefined) ok = sn === mine || sn === undefined;
-      else if (so === mine) ok = sn === undefined || sn === mine;
-      else ok = sn === mine;
+      const botSide = Object.values(S.players).find(p => p.bot && p.country === nw)?.side;
+      if (so === undefined) ok = sn === mine || sn === undefined || botSide !== undefined;
+      else if (so === mine) ok = sn === undefined || sn === mine || botSide !== undefined;
+      else ok = sn === mine || botSide !== undefined;
       if (ok && n < MAX_CITY_CHANGES) { S.cities[cid] = nw; n++; }
     }
     S.scores = this.scores();
@@ -178,7 +180,7 @@ export class MatchRoom {
     const next = S.order[S.turnIdx], np = S.players[next];
     S.turnDeadline = now() + (np.connected ? CFG.TURN_SECONDS * 1000 : 6000);
     await this.save();
-    this.bcast({ type: 'turn', turn: { uid: uidOf(next), n: S.turnNo, deadline: S.turnDeadline }, scores: S.scores, snapVer: S.snapVer, now: now() });
+    this.bcast({ type: 'turn', turn: { uid: uidOf(next), n: S.turnNo, deadline: S.turnDeadline }, scores: S.scores, snapVer: S.snapVer, cities: S.cities, now: now() });
     await this.pushSnapshotIfNeeded(next); this.schedule();
   }
   async pushSnapshotIfNeeded(acc) {
@@ -191,19 +193,34 @@ export class MatchRoom {
     p.haveVer = S.snapVer; await this.save();
   }
 
+  assignBotCountries() {
+    const S = this.S;
+    for (const [acc, p] of Object.entries(S.players)) {
+      if (!p.bot || p.country) continue;
+      const free = (S.unlocked[acc] || []).filter(c => !S.taken[c]);
+      if (!free.length) continue;
+      const target = 35 + p.skill * 65;
+      const ranked = free.slice().sort((a, b) => Math.abs((COUNTRY_MAP[a]?.power || 50) - target) - Math.abs((COUNTRY_MAP[b]?.power || 50) - target));
+      const c = ranked[Math.floor(Math.random() * Math.min(4, ranked.length))] || ranked[0];
+      p.country = c; p.auto = true; S.taken[c] = uidOf(+acc);
+      this.bcast({ type: 'picked', uid: uidOf(+acc), country: c });
+    }
+    S.scores = this.scores();
+  }
   async toBuild() {
     const S = this.S; if (S.phase !== 'pick') return;
+    this.assignBotCountries();
     for (const [acc, p] of Object.entries(S.players)) if (!p.country) {      // انتخاب خودکار و تصادفی از کشورهای باز برای آن بازیکن
       const free = S.unlocked[acc].filter(c => !S.taken[c]);
-      const c = free[Math.floor(Math.random() * free.length)]; p.country = c; S.taken[c] = uidOf(+acc); p.auto = true;
+      const c = p.bot ? (free.slice().sort((a, b) => Math.abs((COUNTRY_MAP[a]?.power || 50) - (35 + p.skill * 65)) - Math.abs((COUNTRY_MAP[b]?.power || 50) - (35 + p.skill * 65)))[Math.floor(Math.random() * Math.min(4, free.length))] || free[0]) : free[Math.floor(Math.random() * free.length)]; p.country = c; S.taken[c] = uidOf(+acc); p.auto = true;
     }
-    S.phase = 'build'; S.deadline = now() + CFG.BUILD_MAX_SECONDS * 1000; await this.save();
-    this.bcast({ type: 'phase', phase: 'build', deadline: S.deadline, seed: S.seed, players: this.pubPlayers() });
+    S.scores = this.scores(); S.phase = 'build'; S.deadline = now() + CFG.BUILD_MAX_SECONDS * 1000; await this.save();
+    this.bcast({ type: 'phase', phase: 'build', deadline: S.deadline, seed: S.seed, players: this.pubPlayers(), scores: S.scores, cities: S.cities });
     this.schedule();
   }
   async toRules() {
     const S = this.S; if (S.phase !== 'build') return;
-    for (const p of Object.values(S.players)) if (!p.loaded && !p.connected) p.forfeited = true;
+    for (const p of Object.values(S.players)) if (!p.bot && !p.loaded && !p.connected) p.forfeited = true;
     S.phase = 'rules'; S.deadline = now() + CFG.RULES_SECONDS * 1000; await this.save();
     this.bcast({ type: 'phase', phase: 'rules', deadline: S.deadline }); this.schedule();
   }
@@ -215,7 +232,7 @@ export class MatchRoom {
     S.order = order; S.turnIdx = 0; S.turnNo = 1; S.phase = 'playing';
     while (S.players[order[S.turnIdx]].forfeited) S.turnIdx = (S.turnIdx + 1) % order.length;
     S.endsAt = now() + CFG.GAME_SECONDS * 1000; S.turnDeadline = now() + CFG.TURN_SECONDS * 1000; await this.save();
-    this.bcast({ type: 'phase', phase: 'playing', order: order.map(uidOf), turn: { uid: uidOf(order[S.turnIdx]), n: 1, deadline: S.turnDeadline }, endsAt: S.endsAt, now: now() });
+    this.bcast({ type: 'phase', phase: 'playing', order: order.map(uidOf), turn: { uid: uidOf(order[S.turnIdx]), n: 1, deadline: S.turnDeadline }, endsAt: S.endsAt, scores: S.scores, cities: S.cities, now: now() });
     this.schedule();
   }
   async checkAllGone() {
@@ -235,12 +252,22 @@ export class MatchRoom {
     const keys = []; for (let i = 0; i < MAX_CHUNKS; i++) keys.push(`snap:${S.snapVer}:${i}`); await this.st.storage.delete(keys);
     await this.st.storage.deleteAlarm();
   }
+  async runBotTurn(acc) {
+    const S = this.S, bot = S.players[acc];
+    if (!bot?.bot || S.phase !== 'playing' || S.order[S.turnIdx] !== acc) return;
+    if (now() >= S.endsAt) return this.finish(undefined, 'time');
+    // کشور بات در موتور بازی توسط runCountryAI اداره شده است؛ این نوبت فقط نوبت‌بندی سرور را جلو می‌برد.
+    if (await this.checkEnd()) return;
+    await this.advanceTurn();
+  }
   async alarm() {
     await this.ready; const S = this.S; if (!S) return; const t = now();
     if (S.phase === 'pick' && t >= S.deadline) await this.toBuild();
     else if (S.phase === 'build' && t >= S.deadline) await this.toRules();
     else if (S.phase === 'rules' && t >= S.deadline) await this.startPlaying();
     else if (S.phase === 'playing') {
+      const currentId = S.order[S.turnIdx];
+      if (S.players[currentId]?.bot) { await this.runBotTurn(currentId); return; }
       for (const p of Object.values(S.players)) if (!p.connected && !p.forfeited && t - p.lastSeen > DISCONNECT_FORFEIT_MS) p.forfeited = true;
       if (await this.checkAllGone()) return;
       if (t >= S.endsAt) return this.finish(undefined, 'time');

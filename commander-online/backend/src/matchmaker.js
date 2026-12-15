@@ -4,18 +4,35 @@ import { CFG } from './catalog.js';
 
 const wsPair = () => { const p = new WebSocketPair(); return Object.values(p); };
 const teamSize = env => Math.max(1, Math.min(4, Number(env.TEAM_SIZE) || 4));
+const BOT_NAMES = ['گدرت', 'گویم', 'F.B.I', 'C.I.A', 'gameover', 'آذرخش', 'سایه', 'آرتمیس', 'نوا', 'شبح'];
+const botId = () => 2_000_000_000 + Math.floor(Math.random() * 1_000_000_000);
+async function makeBot(env, humanIds = [], mode = 'duel') {
+  let wins = 0, losses = 0;
+  if (humanIds.length) {
+    const rows = await env.DB.prepare(`SELECT wins,losses FROM accounts WHERE id IN (${humanIds.map(() => '?').join(',')})`).bind(...humanIds).all();
+    for (const r of rows.results || []) { wins += r.wins || 0; losses += r.losses || 0; }
+  }
+  const experience = wins / Math.max(1, wins + losses);
+  const skill = Math.max(0.25, Math.min(0.82, 0.42 + (wins - losses) * 0.012 + (experience - 0.5) * 0.18 + (Math.random() - 0.5) * 0.16));
+  return { id: botId(), name: BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)], bot: true, skill, botMode: mode };
+}
+const addBots = async (env, side, count, humanIds, mode) => {
+  const out = [...side]; for (let i = 0; i < count; i++) out.push(await makeBot(env, humanIds, mode)); return out;
+}
 
 async function createMatch(env, mode, sides) {
+  const usedNames = new Set(sides.flat().filter(m => !m.bot).map(m => m.name));
+  for (const m of sides.flat().filter(x => x.bot)) { if (usedNames.has(m.name)) m.name = BOT_NAMES.find(n => !usedNames.has(n)) || `${m.name}${Math.floor(Math.random() * 90 + 10)}`; usedNames.add(m.name); }
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20), t = now();
   const stmts = [env.DB.prepare("INSERT INTO matches(id,mode,status,created_at) VALUES(?,?,'active',?)").bind(id, mode, t)];
-  sides.forEach((side, s) => side.forEach(m => stmts.push(env.DB.prepare('INSERT INTO match_players(match_id,account_id,side) VALUES(?,?,?)').bind(id, m.id, s))));
+  sides.forEach((side, s) => side.filter(m => !m.bot).forEach(m => stmts.push(env.DB.prepare('INSERT INTO match_players(match_id,account_id,side) VALUES(?,?,?)').bind(id, m.id, s))));
   await env.DB.batch(stmts);
   await env.MATCHROOM.get(env.MATCHROOM.idFromName(id)).fetch('https://do/init', { method: 'POST', body: JSON.stringify({ id, mode, sides }) });
   return id;
 }
 
 export class Matchmaker {
-  constructor(state, env) { this.env = env; this.duel = []; this.parties = []; }
+  constructor(state, env) { this.env = env; this.st = state; this.duel = []; this.parties = []; this.alarmAt = 0; }
   async fetch(req) {
     const u = new URL(req.url);
     if (u.pathname === '/ws') {
@@ -23,6 +40,7 @@ export class Matchmaker {
       const [client, server] = wsPair(); server.accept();
       this.duel = this.duel.filter(e => e.acc !== acc);                 // هر بازیکن یک جایگاه
       const e = { acc, name, ws: server, t: now() }; this.duel.push(e);
+      if (!this.alarmAt) { this.alarmAt = now() + 12000; this.st?.storage?.setAlarm?.(this.alarmAt).catch?.(() => {}); }
       server.send(JSON.stringify({ type: 'queued', mode: 'duel' }));
       const leave = () => { this.duel = this.duel.filter(x => x !== e); };
       server.addEventListener('close', leave); server.addEventListener('error', leave);
@@ -33,10 +51,48 @@ export class Matchmaker {
     if (u.pathname === '/enqueue-party') {
       const b = await req.json();
       this.parties = this.parties.filter(p => p.lobbyId !== b.lobbyId); this.parties.push({ ...b, t: now() });
-      await this.tryTeam(); return new Response('ok');
+      await this.tryTeam(); if (this.parties.length && !this.alarmAt) { this.alarmAt = now() + 15000; this.st?.storage?.setAlarm?.(this.alarmAt).catch?.(() => {}); } return new Response('ok');
     }
     if (u.pathname === '/dequeue-party') { const b = await req.json(); this.parties = this.parties.filter(p => p.lobbyId !== b.lobbyId); return new Response('ok'); }
     return new Response('nf', { status: 404 });
+  }
+  async alarm() {
+    this.alarmAt = 0;
+    this.duel = this.duel.filter(x => x.ws && x.ws.readyState !== 3);
+    if (this.duel.length === 1) {
+      const h = this.duel.shift();
+      try {
+        const bot = await makeBot(this.env, [h.acc], 'duel');
+        const id = await createMatch(this.env, 'duel', [[{ id: h.acc, name: h.name }], [bot]]);
+        h.ws.send(JSON.stringify({ type: 'matched', matchId: id, opponent: { uid: uidOf(bot.id), name: bot.name } }));
+        h.ws.close(1000, 'matched');
+      } catch (e) { console.error('bot duel fallback', e); try { h.ws.send(JSON.stringify({ type: 'error', code: 'match_failed' })); h.ws.close(); } catch {} }
+    } else if (this.duel.length) await this.tryDuel();
+    if (this.parties.length) {
+      const N = teamSize(this.env), queued = this.parties.splice(0, 16), remaining = [], assigned = [];
+      const sides = [[], []], ids = queued.flatMap(p => (p.members || []).map(m => m.id));
+      for (const p of queued) {
+        const members = p.members || [];
+        const pick = sides[0].length <= sides[1].length ? 0 : 1;
+        const target = sides[pick].length + members.length <= N ? pick : (sides[1 - pick].length + members.length <= N ? 1 - pick : -1);
+        if (target < 0) remaining.push(p);
+        else { sides[target].push(...members); assigned.push(p); }
+      }
+      this.parties.push(...remaining);
+      if (sides[0].length || sides[1].length) {
+        const hasTwoSides = sides[0].length > 0 && sides[1].length > 0;
+        const humansA = sides[0].length ? sides[0] : [];
+        const humansB = sides[1].length ? sides[1] : [];
+        const full = hasTwoSides
+          ? await Promise.all([0, 1].map(async side => addBots(this.env, sides[side], Math.max(0, N - sides[side].length), ids, 'team')))
+          : [await addBots(this.env, humansA.length ? humansA : humansB, N - (humansA.length || humansB.length), ids, 'team'), await addBots(this.env, [], N, ids, 'team')];
+        try {
+          const id = await createMatch(this.env, 'team', full);
+          for (const p of assigned) await this.env.LOBBY.get(this.env.LOBBY.idFromName(p.lobbyId)).fetch('https://do/matched', { method: 'POST', body: JSON.stringify({ matchId: id }) }).catch(() => {});
+        } catch (e) { console.error('bot team fallback', e); this.parties.unshift(...assigned); }
+      }
+    }
+    if (this.duel.length || this.parties.length) { this.alarmAt = now() + 12000; await this.st.storage.setAlarm(this.alarmAt); }
   }
   async tryDuel() {
     while (this.duel.length >= 2) {

@@ -412,15 +412,20 @@ function connectMatch(id, mode) {
   clearInterval(M.tick); M.tick = setInterval(matchTick, 250);
 }
 const send = o => { if (M.ws && M.ws.readyState === 1) M.ws.send(JSON.stringify(o)); };
+function applyOnlineCities(cities) {
+  if (!cities || typeof gameState === 'undefined' || !gameState || !gameState.cities) return;
+  for (const [id, owner] of Object.entries(cities)) if (gameState.cities[id]) gameState.cities[id].owner = owner;
+  try { for (const h of Object.values(gameState.hexes || {})) if (h.cityId && gameState.cities[h.cityId]) h.owner = gameState.cities[h.cityId].owner; markMapDirty && markMapDirty(); updateHUD && updateHUD(); } catch {}
+}
 function onMatchMsg(m) {
   switch (m.type) {
-    case 'state': if (!m.state) return; M.v = m.state; M.off = m.state.now - Date.now(); M.myUid = m.state.me.uid; M.myCountry = m.state.me.country; (m.state.chat || []).forEach(x => chatAdd(x, true)); routePhase(); break;
+    case 'state': if (!m.state) return; M.v = m.state; applyOnlineCities(m.state.cities); M.off = m.state.now - Date.now(); M.myUid = m.state.me.uid; M.myCountry = m.state.me.country; (m.state.chat || []).forEach(x => chatAdd(x, true)); routePhase(); break;
     case 'picked': M.v.taken[m.country] = m.uid; const p = M.v.players.find(x => x.uid === m.uid); if (p) p.country = m.country; if (m.uid === M.myUid) M.myCountry = m.country; if (M.v.phase === 'pick') renderPick(); break;
     case 'pick_error': toast(m.message || 'انتخاب ممکن نیست', 'bad'); renderPick(); break;
     case 'presence': { const p = M.v && M.v.players.find(x => x.uid === m.uid); if (p) p.connected = m.connected; break; }
-    case 'phase': Object.assign(M.v, { phase: m.phase, deadline: m.deadline || M.v.deadline }); if (m.seed) M.v.seed = m.seed; if (m.players) { M.v.players = m.players; const me = m.players.find(x => x.uid === M.myUid); M.myCountry = me.country; }
+    case 'phase': Object.assign(M.v, { phase: m.phase, deadline: m.deadline || M.v.deadline }); if (m.scores) M.v.scores = m.scores; if (m.cities) { M.v.cities = m.cities; applyOnlineCities(m.cities); } if (m.seed) M.v.seed = m.seed; if (m.players) { M.v.players = m.players; const me = m.players.find(x => x.uid === M.myUid); M.myCountry = me.country; }
       if (m.phase === 'playing') { M.v.order = m.order; M.v.turn = m.turn; M.v.endsAt = m.endsAt; M.off = m.now - Date.now(); } routePhase(); break;
-    case 'turn': M.v.turn = m.turn; M.v.scores = m.scores; M.v.snapVer = m.snapVer; M.off = m.now - Date.now(); onTurn(); break;
+    case 'turn': M.v.turn = m.turn; M.v.scores = m.scores; M.v.snapVer = m.snapVer; M.v.cities = m.cities || M.v.cities; M.off = m.now - Date.now(); applyOnlineCities(m.cities); onTurn(); break;
     case 'snap_begin': M.snap = { ver: m.ver, total: m.total, parts: [] }; break;
     case 'snap_chunk': if (M.snap && M.snap.ver === m.ver) { M.snap.parts[m.i] = m.data; if (M.snap.parts.filter(Boolean).length === M.snap.total) { const s = M.snap; M.snap = null; applySnapshot(s).then(() => { M.haveVer = s.ver; if (M.myTurn === 'waiting') beginMyTurn(); }).catch(e => { console.error('[onl] snapshot', e); toast('خطا در دریافت وضعیت بازی', 'bad'); }); } } break;
     case 'chat': chatAdd(m); break;
@@ -547,7 +552,7 @@ const hasEngine = () => typeof startNewGameCore === 'function' && typeof generat
 OM.startWorld = function (m) {
   if (!hasEngine()) { console.warn('[onl] engine missing (test mode)'); return; }
   const v = m.v, rnd = Math.random;
-  OM.active = true; OM.humans = new Set(v.players.map(p => p.country)); OM.me = m.myCountry;
+  OM.active = true; OM.humans = new Set(v.players.filter(p => !p.bot).map(p => p.country)); OM.me = m.myCountry;
   const sel = (id, val) => { const e = document.getElementById(id); if (e) e.value = val; };
   sel('allianceModeSelect', 'none'); sel('victoryModeSelect', 'endless'); sel('difficultySelect', 'hard');
   try { chosenStartCountry = m.myCountry; } catch (e) { console.warn(e); }
@@ -557,6 +562,7 @@ OM.startWorld = function (m) {
   gameState.gid = 'online_' + m.id;
   gameState.online = { match: m.id, humans: [...OM.humans] };
   OM.tagTeams();
+  for (const p of v.players.filter(x => x.bot)) { const co = gameState.countries[p.country]; if (co) co.aiType = p.skill >= 0.66 ? 'aggressive' : p.skill >= 0.44 ? 'opportunist' : 'defensive'; }
   try { closeModal('setupModal'); } catch {}
   const ms = document.getElementById('modeSelect'); if (ms) ms.classList.add('gone');
 };
@@ -593,6 +599,7 @@ async function applySnapshot(s) {
   const bin = await gz(new Blob([fromB64(s.parts.join(''))]), true); const obj = JSON.parse(new TextDecoder().decode(bin));
   if (!hasEngine()) return;
   gameState = migrateSaveState ? migrateSaveState(obj) : obj;
+  applyOnlineCities(M.v && M.v.cities);
   try { ensureStartingBases(gameState); } catch {} try { initOilFields && initOilFields(); seedAIOilFields && seedAIOilFields(); } catch {}
   try { invalidateWarCache(); invalidateSeaRoutingCache && invalidateSeaRoutingCache(); ensureNavalState(); markMapDirty(); updateNewsBadge && updateNewsBadge(); } catch (e) { console.warn(e); }
   selectedHexKey = null; try { validMoveHexes.clear(); validAttackHexes.clear(); closeBottomPanel(); } catch {}
@@ -610,7 +617,7 @@ function drawHud() {
   h.classList.add('on');
   h.innerHTML = `<span>⏱ <span class="t" id="hGame">--:--</span></span><span>${mine ? '🟢 نوبت شما' : '⏳ نوبت ' + esc(pname(v.turn.uid))}</span><span class="t" id="hTurn">--:--</span><span class="sc">🏙 ${fa(sc[me.side].cities)} : ${fa(sc[1 - me.side].cities)}</span>${mine ? '<button data-a="skip">⏭ رد کردن نوبت</button>' : ''}<button data-a="surrender" style="background:#ef4444;color:#fff">🏳</button>`;
 }
-function startPlaying() { hide(); S.played = true; OM.active = true; OM.humans = new Set(M.v.players.map(p => p.country)); ensureHud(); onTurn(); }
+function startPlaying() { hide(); S.played = true; OM.active = true; OM.humans = new Set(M.v.players.filter(p => !p.bot).map(p => p.country)); ensureHud(); onTurn(); }
 function onTurn() {
   const v = M.v; if (!v || !v.turn) return; drawHud(); OM.tagTeams && OM.tagTeams();
   if (v.turn.uid === M.myUid) {
