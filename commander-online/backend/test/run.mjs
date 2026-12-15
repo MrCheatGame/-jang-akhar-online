@@ -110,6 +110,19 @@ await t('ساخت اتحاد ۱۰۰۰ سکه؛ ناکافی رد؛ عضویت/ا
   await ledgerOk((await me(A)).uid);
 });
 
+await t('کد هدیه AMIN: یک میلیون سکه، یک‌بار برای هر حساب، کد غلط رد، بدون توکن رد', async () => {
+  const G = (await call('POST', '/api/register', { body: { display_name: 'هدیه‌گیر', username: 'gift_user', password: 'secret1' }, ip: '9.9.9.9' })).json.token; const c0 = (await me(G)).coins;
+  assert.equal((await call('POST', '/api/gift/redeem', { body: { code: 'AMIN' } })).status, 401);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: G, body: { code: 'WRONG1' } })).status, 404);
+  const r = await call('POST', '/api/gift/redeem', { token: G, body: { code: ' amin ' } }); assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.coins, 1000000); assert.equal(r.json.profile.coins, c0 + 1000000);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: G, body: { code: 'AMIN' } })).status, 409);
+  assert.equal((await me(G)).coins, c0 + 1000000);
+  await ledgerOk((await me(G)).uid);
+  env.DB.raw.prepare("INSERT INTO gift_codes(code,coins,max_uses,created_at) VALUES('ONCE',50,1,1)").run();
+  assert.equal((await call('POST', '/api/gift/redeem', { token: G, body: { code: 'ONCE' } })).status, 200);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: A, body: { code: 'ONCE' } })).status, 410);   // ظرفیت تمام
+});
 console.log('— بازی دوئل (اتاق بازی)');
 const connect = async (token, path) => { const r = await call('GET', path, { token }); return r; };
 async function play() {

@@ -52,7 +52,7 @@ const header = (title, right = '') => `<div class="head"><button class="back" da
 const topbar = () => `<div class="top">
   <button class="burger" data-a="drawer">☰${S.notif && (S.notif.friend_requests || S.notif.alliance_invites?.length) ? '<span class="dot"></span>' : ''}</button>
   <div class="pname">${esc(S.me.display_name)}<small>UID ${S.me.uid}</small></div>
-  <div class="coin" id="coinBox" data-a="shopCoins"><i>●</i><span id="coinVal">${fa(S.me.coins)}</span></div></div>`;
+  <div class="coin" id="coinBox" data-a="shopCoins"><i>●</i><span id="coinVal">${fa(S.me.coins)}</span><i class="plus">+</i></div></div>`;
 const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div class="drawer"><h4>☰ منو</h4>
   <button class="mi" data-a="nav" data-to="account"><span class="ic">👤</span>حساب کاربری</button>
   <button class="mi" data-a="nav" data-to="settings"><span class="ic">⚙️</span>تنظیمات</button>
@@ -184,7 +184,7 @@ async function saveSettings(patch) { const r = await api('PUT', '/api/me/setting
 
 /* ---------- تراکنش‌ها ---------- */
 V.tx = async function () {
-  const r = await api('GET', '/api/transactions?limit=30'); let next = r.next; const kindIc = { purchase: '🛒', iap: '💳', bonus: '🎁', match_win: '🏆', alliance: '🏰', dev: '🧪' };
+  const r = await api('GET', '/api/transactions?limit=30'); let next = r.next; const kindIc = { purchase: '🛒', iap: '💳', bonus: '🎁', match_win: '🏆', alliance: '🏰', gift: '🎁', dev: '🧪' };
   const row = t => `<div class="tx"><span style="font-size:22px">${kindIc[t.kind] || '🪙'}</span><div class="grow"><div style="font-weight:700;font-size:13.5px">${esc(t.title)}</div><div class="sub">${new Date(t.created_at).toLocaleString('fa-IR')} · موجودی بعد: ${fa(t.balance_after)}</div></div><span class="amt ${t.amount > 0 ? 'p' : 'n'}">${t.amount > 0 ? '+' : ''}${fa(t.amount)}</span></div>`;
   setScr(`<div class="scr">${header('🧾 تراکنش‌ها')}<div class="scroll"><div class="card" id="txList">${r.items.length ? r.items.map(row).join('') : '<div class="sub">هنوز تراکنشی ثبت نشده.</div>'}</div><button class="btn sec wide" id="txMore" data-a="txMore" ${next ? '' : 'style="display:none"'}>نمایش بیشتر</button></div></div>`);
   S.txNext = next; S.txRow = row;
@@ -196,14 +196,19 @@ const countryOpen = c => c.free || owns('country:' + c.id);
 V.shop = async function (arg) {
   const tab = (arg && arg.tab) || S.shopTab || 'coins'; S.shopTab = tab; await refreshMe();
   let body = '';
-  if (tab === 'coins') {
+  if (tab === 'gift') {
+    body = `<div class="gift-hero"><div class="gift-box">🎁</div><h3>کد هدیه دارید؟</h3><p>کد را وارد کنید تا سکهٔ هدیه به حساب شما واریز شود</p></div>
+    <div class="gift-form"><input class="inp gift-inp" id="giftCode" maxlength="32" placeholder="• • • • •" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="gift-msg" id="giftMsg"></div><button class="btn grn wide" id="giftBtn" data-a="giftRedeem">🎉 فعال‌سازی کد</button></div>
+    <div class="gift-perks"><div><b>🔒</b>بررسی امن در سرور</div><div><b>⚡</b>واریز فوری سکه</div><div><b>1️⃣</b>هر کد، یک‌بار برای هر حساب</div></div>`;
+  } else if (tab === 'coins') {
     const on = S.cat.iap_enabled;
     body = `${on ? '' : '<div class="err" style="border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.1);color:#fde68a">💳 پرداخت درون‌برنامه‌ای مایکت هنوز متصل نشده است؛ این صفحه پیش‌نمایش طرح نهایی است.</div>'}
     <div class="packs">${S.cat.packs.map(p => `<div class="pack">${p.tag ? `<span class="ribbon">${esc(p.tag)}</span>` : ''}<div class="big">🪙</div><b>${fa(p.coins)}</b>${p.bonus ? `<div class="badge b-free">+${fa(p.bonus)} هدیه</div>` : '<div style="height:20px"></div>'}<div class="sub" style="margin:8px 0">${fa(p.priceToman)} تومان</div><button class="btn wide sm" data-a="buyCoins" data-sku="${p.sku}">خرید</button></div>`).join('')}</div>`;
   } else {
     body = `<div class="sub" style="margin-bottom:10px">کشورها بر اساس قدرت مرتب شده‌اند. در بازی آنلاین فقط کشورهای رایگان و خریداری‌شده قابل استفاده‌اند.</div><div class="clist">${S.cat.countries.map(c => `<button class="crow" data-a="openCountry" data-id="${c.id}"><span class="fl">${c.flag}</span><div class="grow"><b>${esc(c.name)}</b><div class="sub">قدرت ${fa(c.power)} · ${fa(c.cities)} شهر</div><div class="pbar"><i style="width:${c.power}%"></i></div></div>${c.free ? '<span class="badge b-free">رایگان</span>' : owns('country:' + c.id) ? '<span class="badge b-own">✔ دارید</span>' : `<span class="badge b-gold">🪙 ${fa(c.price)}</span>`}</button>`).join('')}</div>`;
   }
-  setScr(`<div class="scr">${header('🛒 فروشگاه', `<span class="coin" data-a="shopCoins" style="padding:5px 12px;font-size:13px"><i>●</i>${fa(S.me.coins)}</span>`)}<div class="scroll"><div class="tabs"><button class="tab ${tab === 'coins' ? 'on' : ''}" data-a="shopTab" data-t="coins">🪙 خرید سکه</button><button class="tab ${tab === 'countries' ? 'on' : ''}" data-a="shopTab" data-t="countries">🌍 خرید کشورها</button></div>${body}</div></div>`);
+  setScr(`<div class="scr">${header('🛒 فروشگاه', `<span class="coin" data-a="shopCoins" style="padding:5px 12px;font-size:13px"><i>●</i>${fa(S.me.coins)}</span>`)}<div class="scroll"><div class="tabs"><button class="tab ${tab === 'coins' ? 'on' : ''}" data-a="shopTab" data-t="coins">🪙 خرید سکه</button><button class="tab ${tab === 'countries' ? 'on' : ''}" data-a="shopTab" data-t="countries">🌍 خرید کشورها</button><button class="tab ${tab === 'gift' ? 'on' : ''}" data-a="shopTab" data-t="gift">🎁 کد هدیه</button></div>${body}</div></div>`);
+  const gi = document.getElementById('giftCode'); if (gi) { gi.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') A.giftRedeem(); }); gi.addEventListener('input', () => { gi.value = gi.value.toUpperCase(); }); }
 };
 V.country = async function ({ id, tab = 'cart', units = null }) {
   const d = await api('GET', '/api/shop/country/' + id), c = d.country; S.cart = S.cart && S.cart.id === id ? S.cart : { id, units: [] };
@@ -287,6 +292,20 @@ const A = {
   autoDevice() { const p = deviceProfile(); const dev = p.device; delete p.device; return saveSettings({ ...p, device: dev }).then(() => toast('تنظیم مناسب دستگاه (' + dev + ') اعمال شد', 'good')); },
   async txMore() { const r = await api('GET', '/api/transactions?limit=30&before=' + S.txNext); document.getElementById('txList').insertAdjacentHTML('beforeend', r.items.map(S.txRow).join('')); S.txNext = r.next; if (!r.next) document.getElementById('txMore').style.display = 'none'; },
   // فروشگاه
+  async giftRedeem() {
+    const inp = document.getElementById('giftCode'), msg = document.getElementById('giftMsg'), btn = document.getElementById('giftBtn');
+    const code = (inp.value || '').trim(); const say = (t, k) => { msg.textContent = t; msg.className = 'gift-msg ' + (k || ''); };
+    if (!code) { say('لطفاً کد هدیه را وارد کنید', 'bad'); inp.focus(); return; }
+    btn.disabled = true; say('در حال بررسی کد در سرور…');
+    try {
+      const r = await api('POST', '/api/gift/redeem', { code });
+      S.me = r.profile; setCoins(S.me.coins, true);
+      const o = document.createElement('div'); o.className = 'gift-win';
+      o.innerHTML = `<div style="position:relative"><div style="font-size:86px;filter:drop-shadow(0 0 24px rgba(251,191,36,.9))">🎁</div><div class="ttl">کد هدیه فعال شد!</div><div class="amt">🪙 ${fa(r.coins)}</div><div class="sub" style="margin-bottom:16px">سکه به حساب شما اضافه شد · موجودی: ${fa(S.me.coins)}</div><button class="btn grn">عالیه!</button></div>`;
+      for (let i = 0; i < 18; i++) { const c = document.createElement('i'); c.className = 'rain'; c.textContent = '🪙'; c.style.cssText = `left:${Math.random() * 96}%;animation-delay:${Math.random() * 1.2}s`; o.appendChild(c); }
+      o.querySelector('button').onclick = () => { o.remove(); V.shop({ tab: 'gift' }); }; root.appendChild(o);
+    } catch (e) { say(e.message || 'خطا', 'bad'); btn.disabled = false; inp.select(); }
+  },
   shopCoins: () => { S.shopTab = 'coins'; go('shop', { tab: 'coins' }); }, shopTab: d => { S.shopTab = d.t; V.shop({ tab: d.t }); },
   openCountry: d => { S.cart = null; go('country', { id: d.id }); },
   cTab: d => { S.stack[S.stack.length - 1].arg = { id: d.id, tab: d.t }; V.country({ id: d.id, tab: d.t }); },

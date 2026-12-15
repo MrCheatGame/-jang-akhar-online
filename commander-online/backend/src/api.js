@@ -3,6 +3,7 @@ import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS, ability, itemKey } f
 import * as auth from './auth.js';
 import { credit, purchase } from './wallet.js';
 import { verifyMyket } from './iap.js';
+import { redeemGift } from './gift.js';
 
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
@@ -136,6 +137,13 @@ export async function route(req, env, url, ctx) {
     }
     await purchase(db, me.id, total, 'خرید: ' + lines.join('، '), `buy:${me.id}:${idem}`, items, { items, total });
     return J({ ok: true, total, items, profile: await getProfile(db, me.id) });
+  }
+  // ---------- کد هدیه (بررسی و فعال‌سازی فقط در سرور) ----------
+  if (m === 'POST' && p === '/api/gift/redeem') {
+    await rateLimit2(db, 'gift:' + me.id, 8, 60_000);
+    const b = await body(req);
+    const r = await redeemGift(db, me.id, b.code);
+    return J({ ok: true, code: r.code, coins: r.coins, profile: await getProfile(db, me.id) });
   }
   // ---------- خرید سکه (درون‌برنامه‌ای مایکت) ----------
   if (m === 'POST' && p === '/api/iap/verify') {
