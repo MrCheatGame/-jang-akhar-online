@@ -76,4 +76,3 @@ CREATE INDEX IF NOT EXISTS idx_mp_acc ON match_players(account_id);
 -- کد هدیه (در کد هم به‌صورت خودکار ساخته می‌شود)
 CREATE TABLE IF NOT EXISTS gift_codes (code TEXT PRIMARY KEY, coins INTEGER NOT NULL CHECK (coins > 0), max_uses INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, expires_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS gift_redemptions (code TEXT NOT NULL, account_id INTEGER NOT NULL, coins INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (code, account_id));
-INSERT OR IGNORE INTO gift_codes(code,coins,created_at) VALUES('AMIN',1000000,strftime('%s','now')*1000);

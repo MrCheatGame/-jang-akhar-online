@@ -1,4 +1,5 @@
-// کد هدیه — همهٔ کدها و استفاده‌ها فقط در دیتابیس سرور (D1) نگهداری می‌شوند، نه در فایل بازی
+// کد هدیه — هیچ کدی در سورس/فایل بازی نیست؛ کدها و استفاده‌ها فقط در دیتابیس سرور (D1) نگهداری می‌شوند.
+// افزودن کد: INSERT INTO gift_codes(code,coins,created_at) VALUES('CODE',1000,strftime('%s','now')*1000) روی D1
 import { ApiError, now } from './util.js';
 
 export const GIFT_SCHEMA = [
@@ -15,8 +16,7 @@ export const GIFT_SCHEMA = [
 let ready = false;
 async function ensure(db) {
   if (ready) return;
-  await db.batch([...GIFT_SCHEMA.map(q => db.prepare(q)),
-    db.prepare('INSERT OR IGNORE INTO gift_codes(code,coins,max_uses,used,active,expires_at,created_at) VALUES(?,?,?,?,?,?,?)').bind('AMIN', 1000000, 0, 0, 1, 0, now())]);
+  await db.batch(GIFT_SCHEMA.map(q => db.prepare(q)));   // فقط ساخت جدول؛ هیچ کدی در سورس نیست
   ready = true;
 }
 export const normCode = s => String(s || '').normalize('NFKC').replace(/[\s\-_]/g, '').toUpperCase().slice(0, 32);

@@ -5,6 +5,7 @@ import { ApiError } from '../src/util.js';
 import { MatchRoom } from '../src/matchroom.js';
 import { Matchmaker, Lobby } from '../src/matchmaker.js';
 import { CFG } from '../src/catalog.js';
+import { GIFT_SCHEMA } from '../src/gift.js';
 
 const env = { DB: makeD1(new URL('../schema.sql', import.meta.url).pathname), IAP_ENABLED: '1', IAP_MODE: 'sandbox', DEV_GRANTS: '1', TEAM_SIZE: '2' };
 // DOها در تست درون‌پردازشی
@@ -111,7 +112,8 @@ await t('ساخت اتحاد ۱۰۰۰ سکه؛ ناکافی رد؛ عضویت/ا
 });
 
 await t('کد هدیه AMIN: یک میلیون سکه، یک‌بار برای هر حساب، کد غلط رد، بدون توکن رد', async () => {
-  const G = (await call('POST', '/api/register', { body: { display_name: 'هدیه‌گیر', username: 'gift_user', password: 'secret1' }, ip: '9.9.9.9' })).json.token; const c0 = (await me(G)).coins;
+  const G = (await call('POST', '/api/register', { body: { display_name: 'هدیه‌گیر', username: 'gift_user', password: 'secret1' }, ip: '9.9.9.9' })).json.token; GIFT_SCHEMA.forEach(q => env.DB.raw.exec(q)); env.DB.raw.prepare("INSERT INTO gift_codes(code,coins,created_at) VALUES('AMIN',1000000,1)").run();   // کد فقط در دیتابیس تست
+  const c0 = (await me(G)).coins;
   assert.equal((await call('POST', '/api/gift/redeem', { body: { code: 'AMIN' } })).status, 401);
   assert.equal((await call('POST', '/api/gift/redeem', { token: G, body: { code: 'WRONG1' } })).status, 404);
   const r = await call('POST', '/api/gift/redeem', { token: G, body: { code: ' amin ' } }); assert.equal(r.status, 200, JSON.stringify(r.json));
