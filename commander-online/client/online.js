@@ -552,14 +552,21 @@ function showResult(m) {
 A.afterMatch = async () => { leaveMatchUi(); try { await refreshMe(); } catch {} home(); };
 
 /* ---------- راه‌اندازی ---------- */
-async function bootAfterAuth() {
+function loadingScr(msg) {
+  setScr(`<div class="scr"><div class="ldg"><div class="ldg-orb"><i class="r1"></i><i class="r2"></i><i class="r3"></i><span>🌐</span></div><div class="ldg-t" id="ldgT">${msg}</div><div class="ldg-bar"><b></b></div><div class="ldg-s" id="ldgS">اتصال امن به سرور</div></div></div>`);
+  const t0 = Date.now(), steps = [[1800, 'دریافت اطلاعات حساب'], [4200, 'آماده‌سازی فروشگاه و کشورها'], [8000, 'اتصال کمی کند است؛ لطفاً صبر کنید…']];
+  const id = setInterval(() => { const el = document.getElementById('ldgS'); if (!el) return clearInterval(id); const st = steps.filter(x => Date.now() - t0 >= x[0]).pop(); if (st) el.textContent = st[1]; }, 400);
+}
+async function bootAfterAuth(skipLoading) {
+  if (!skipLoading) loadingScr('در حال ورود به حساب…');
   await refreshMe(); S.cat = await api('GET', '/api/catalog'); ensureHud(); home();
   every(40000, () => api('POST', '/api/heartbeat').then(c => setCoins(c.coins)).catch(() => {}));
 }
 async function enter() {
   show();
   if (!S.token) return V.auth('create');
-  try { await bootAfterAuth(); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
+  loadingScr('در حال بررسی نشست…');
+  try { await bootAfterAuth(true); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
 }
 window.__onlEnter = enter;
 function hook() {

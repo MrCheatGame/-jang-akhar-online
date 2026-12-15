@@ -6842,6 +6842,22 @@ body.turn-busy #endTurnBtn{opacity:.75;pointer-events:none}
 #onlBlock{position:fixed;inset:0;z-index:2147481000;background:rgba(2,6,14,.38);display:none;direction:rtl;font-family:Tahoma,sans-serif;color:#fff}
 #onlBlock.on{display:block}#onlBlock .m{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 22px;border-radius:16px;background:rgba(8,13,24,.94);border:1px solid rgba(56,189,248,.55);font-weight:800;font-size:14px;text-align:center}
 
+/* صفحهٔ لودینگ */
+#onl .ldg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+#onl .ldg-orb{position:relative;width:118px;height:118px;display:grid;place-items:center}
+#onl .ldg-orb span{font-size:42px;filter:drop-shadow(0 0 14px rgba(251,191,36,.55));animation:ldgPulse 1.8s ease-in-out infinite}
+#onl .ldg-orb i{position:absolute;inset:0;border-radius:50%;border:3px solid transparent}
+#onl .ldg-orb .r1{border-top-color:#fbbf24;border-right-color:rgba(251,191,36,.35);animation:ldgSpin 1.1s linear infinite;box-shadow:0 0 22px rgba(251,191,36,.25)}
+#onl .ldg-orb .r2{inset:12px;border-bottom-color:#38bdf8;border-left-color:rgba(56,189,248,.3);animation:ldgSpin 1.6s linear infinite reverse}
+#onl .ldg-orb .r3{inset:24px;border-top-color:rgba(226,232,240,.7);animation:ldgSpin 2.3s linear infinite}
+#onl .ldg-t{font-size:18px;font-weight:800;color:#fde68a;letter-spacing:.2px}
+#onl .ldg-s{font-size:12.5px;color:#8da0b8;min-height:18px;transition:opacity .3s}
+#onl .ldg-bar{width:min(62vw,240px);height:5px;border-radius:9px;background:rgba(148,163,184,.18);overflow:hidden}
+#onl .ldg-bar b{display:block;width:38%;height:100%;border-radius:9px;background:linear-gradient(90deg,transparent,#fbbf24,#fde68a,transparent);animation:ldgBar 1.3s ease-in-out infinite}
+@keyframes ldgSpin{to{transform:rotate(360deg)}}
+@keyframes ldgPulse{50%{transform:scale(1.14);opacity:.85}}
+@keyframes ldgBar{0%{transform:translateX(-120%)}100%{transform:translateX(330%)}}
+
 </style>
 </head>
 <body>
@@ -106334,14 +106350,21 @@ function showResult(m) {
 A.afterMatch = async () => { leaveMatchUi(); try { await refreshMe(); } catch {} home(); };
 
 /* ---------- راه‌اندازی ---------- */
-async function bootAfterAuth() {
+function loadingScr(msg) {
+  setScr(`<div class="scr"><div class="ldg"><div class="ldg-orb"><i class="r1"></i><i class="r2"></i><i class="r3"></i><span>🌐</span></div><div class="ldg-t" id="ldgT">${msg}</div><div class="ldg-bar"><b></b></div><div class="ldg-s" id="ldgS">اتصال امن به سرور</div></div></div>`);
+  const t0 = Date.now(), steps = [[1800, 'دریافت اطلاعات حساب'], [4200, 'آماده‌سازی فروشگاه و کشورها'], [8000, 'اتصال کمی کند است؛ لطفاً صبر کنید…']];
+  const id = setInterval(() => { const el = document.getElementById('ldgS'); if (!el) return clearInterval(id); const st = steps.filter(x => Date.now() - t0 >= x[0]).pop(); if (st) el.textContent = st[1]; }, 400);
+}
+async function bootAfterAuth(skipLoading) {
+  if (!skipLoading) loadingScr('در حال ورود به حساب…');
   await refreshMe(); S.cat = await api('GET', '/api/catalog'); ensureHud(); home();
   every(40000, () => api('POST', '/api/heartbeat').then(c => setCoins(c.coins)).catch(() => {}));
 }
 async function enter() {
   show();
   if (!S.token) return V.auth('create');
-  try { await bootAfterAuth(); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
+  loadingScr('در حال بررسی نشست…');
+  try { await bootAfterAuth(true); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
 }
 window.__onlEnter = enter;
 function hook() {
