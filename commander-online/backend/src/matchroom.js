@@ -168,24 +168,11 @@ export class MatchRoom {
     }
     S.scores = this.scores();
   }
-  // ضربهٔ فنی: کشوری «تصرف‌شده» است که پایتختش به دست کشوری از تیم مقابل افتاده باشد؛ تیمی می‌بازد که همهٔ کشورهایش تصرف شده باشند
-  conqueredSides() {
-    const S = this.S, sc = this.sideOfCountry(), n = [0, 0], lost = [0, 0];
-    for (const p of Object.values(S.players)) {
-      if (!p.country) continue; n[p.side]++;
-      const cap = CAPITAL_OF[p.country], owner = cap && S.cities[cap];
-      if (owner && owner !== p.country && sc[owner] !== undefined && sc[owner] !== p.side) lost[p.side]++;
-    }
-    return [n[0] > 0 && lost[0] === n[0], n[1] > 0 && lost[1] === n[1]];
-  }
+  // ضربهٔ فنی: وقتی همهٔ شهرهای یک طرف تصرف شود بازی تمام می‌شود و طرف دیگر برنده است.
+  // سقوط پایتخت به‌تنهایی بازی را تمام نمی‌کند؛ اگر زمان تمام شود، هر طرف شهرهای بیشتری دارد برنده است.
   async checkEnd() {
-    const S = this.S, sc = S.scores;
+    const sc = this.S.scores;
     if (sc[0].cities === 0 || sc[1].cities === 0) { await this.finish(sc[0].cities === 0 ? 1 : 0, 'conquered'); return true; }
-    const [l0, l1] = this.conqueredSides();
-    if (l0 || l1) {
-      const mover = S.players[S.order[S.turnIdx]], winner = l0 && l1 ? (mover ? mover.side : 0) : l0 ? 1 : 0;
-      await this.finish(winner, 'conquered'); return true;
-    }
     return false;
   }
   async afterForfeit() {

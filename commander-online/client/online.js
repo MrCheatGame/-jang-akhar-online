@@ -4,7 +4,7 @@
 (function () {
 'use strict';
 if (window.__onl) return; window.__onl = 1;
-const API = (window.ONLINE_API_BASE || '').replace(/\/$/, '');
+const API = (window.ONLINE_API_BASE || 'https://jang-akhar-online.ironbooy8668.workers.dev').replace(/\/$/, '');
 const RATE_URL = window.ONLINE_RATE_URL || '';
 const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 const fa = n => Math.round(Number(n) || 0).toLocaleString('fa-IR');
@@ -601,14 +601,13 @@ OM.startWorld = function (m) {
   OM.tagTeams();
   OM.capOf = {}; try { for (const [k, c] of Object.entries(gameState.cities)) if (c.capital) OM.capOf[c.owner] = c.id || k; } catch {}
   clearInterval(OM.koT); M.ko = false;
-  OM.koT = setInterval(() => {   // ضربهٔ فنی: به‌محض سقوط پایتخت حریف، نوبت خودکار تمام می‌شود تا سرور بازی را ببندد
+  OM.koT = setInterval(() => {   // ضربهٔ فنی: به‌محض تصرف همهٔ شهرهای حریف، نوبت خودکار تمام می‌شود تا سرور بازی را ببندد
     try {
       if (!OM.active || OM.myTurn !== true || M.ending || M.ko || !M.v) return;
       const me = M.v.players.find(p => p.uid === M.myUid); if (!me) return;
-      const mine = new Set(M.v.players.filter(p => p.side === me.side && p.country).map(p => p.country));
-      const foes = M.v.players.filter(p => p.side !== me.side && p.country);
-      if (foes.length && foes.every(p => { const c = gameState.cities[OM.capOf[p.country]]; return c && c.owner !== p.country && mine.has(c.owner); })) {
-        M.ko = true; toast('💥 پایتخت حریف سقوط کرد — ضربهٔ فنی!', 'good'); setTimeout(() => { try { endPlayerTurn(); } catch (e) { console.error(e); } }, 900);
+      const foes = new Set(M.v.players.filter(p => p.side !== me.side && p.country).map(p => p.country));
+      if (foes.size && !Object.values(gameState.cities).some(c => foes.has(c.owner))) {
+        M.ko = true; toast('💥 همهٔ شهرهای حریف تصرف شد — ضربهٔ فنی!', 'good'); setTimeout(() => { try { endPlayerTurn(); } catch (e) { console.error(e); } }, 900);
       }
     } catch {}
   }, 800);
@@ -684,7 +683,7 @@ function showResult(m) {
   chatSync(); hide(); show(); OM.active = false; setBlock(false); const h = document.getElementById('onlHud'); h && h.classList.remove('on');
   const me = M.v && M.v.players.find(p => p.uid === M.myUid), win = m.winner !== null && me && me.side === m.winner, draw = m.winner === null;
   const sc = m.scores || [{ cities: 0 }, { cities: 0 }]; const mySide = me ? me.side : 0;
-  setScr(`<div class="scr"><div class="center"><div style="font-size:84px">${draw ? '🤝' : win ? '🏆' : '💔'}</div><div class="ttl" style="font-size:28px">${draw ? 'مساوی' : win ? 'پیروزی!' : 'شکست'}</div>${m.reason === 'conquered' ? `<div class="sub" style="font-size:15px;color:${win ? '#fde68a' : '#fca5a5'}">💥 ${win ? 'ضربهٔ فنی! کشور حریف تصرف شد' : 'ضربهٔ فنی؛ کشور شما تصرف شد'}</div>` : ''}
+  setScr(`<div class="scr"><div class="center"><div style="font-size:84px">${draw ? '🤝' : win ? '🏆' : '💔'}</div><div class="ttl" style="font-size:28px">${draw ? 'مساوی' : win ? 'پیروزی!' : 'شکست'}</div>${m.reason === 'conquered' ? `<div class="sub" style="font-size:15px;color:${win ? '#fde68a' : '#fca5a5'}">💥 ${win ? 'ضربهٔ فنی! همهٔ شهرهای حریف تصرف شد' : 'ضربهٔ فنی؛ همهٔ شهرهای شما تصرف شد'}</div>` : ''}
     <div class="card" style="width:min(90vw,340px)"><div class="item"><span class="grow">شهرهای شما</span><b>${fa(sc[mySide].cities)}</b></div><div class="item"><span class="grow">شهرهای حریف</span><b>${fa(sc[1 - mySide].cities)}</b></div>${win ? `<div class="item"><span class="grow">جایزه</span><b style="color:#fde68a">🪙 ${fa(S.cat.cfg.reward[M.mode === 'team' ? 'team' : 'duel'])}</b></div>` : ''}</div>
     <button class="btn wide" style="max-width:300px" data-a="afterMatch">بازگشت به صفحهٔ اصلی</button></div></div>`);
   api('GET', '/api/me').then(r => { S.me = r; }).catch(() => {});
