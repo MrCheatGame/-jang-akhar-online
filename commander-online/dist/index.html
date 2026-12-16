@@ -105918,7 +105918,7 @@ function nm(uid, name) {
   const color = /^#[0-9a-f]{6}$/.test(s.c) ? s.c : '';
   return `${s.b ? esc(s.b) + ' ' : ''}<span class="nm ${s.e ? 'nm-' + esc(s.e) : ''}" style="${color ? 'color:' + color : ''}">${esc(name)}</span>${s.v ? TICK : ''}${s.t ? `<span class="nm-title">${esc(s.t)}</span>` : ''}`;
 }
-let noticeOpen = false;
+let noticeOpen = false, syncTimer = 0;
 function showNotice(n) {
   if (!n || noticeOpen) return; noticeOpen = true;
   const d = document.createElement('div'); d.className = 'nm-notice';
@@ -106510,7 +106510,7 @@ function setBlock(on, msg) { ensureHud(); const b = document.getElementById('onl
 function drawHud() {
   const v = M.v; if (!v || !v.turn) return; ensureHud(); const h = document.getElementById('onlHud'), mine = v.turn.uid === M.myUid, me = v.players.find(p => p.uid === M.myUid), sc = v.scores || [{ cities: 0 }, { cities: 0 }];
   h.classList.add('on');
-  h.innerHTML = `<span>⏱ <span class="t" id="hGame">--:--</span></span><span>${mine ? '🟢 نوبت شما' : '⏳ نوبت ' + esc(pname(v.turn.uid))}</span><span class="t" id="hTurn">--:--</span><span class="sc">🏙 ${fa(sc[me.side].cities)} : ${fa(sc[1 - me.side].cities)}</span>${mine ? '<button data-a="skip">⏭ رد کردن نوبت</button>' : ''}<button data-a="surrender" style="background:#ef4444;color:#fff">🏳</button>`;
+  h.innerHTML = `<span>⏱ <span class="t" id="hGame">--:--</span></span><span>${mine ? '🟢 نوبت شما' : '⏳ نوبت ' + nm(v.turn.uid, pname(v.turn.uid))}</span><span class="t" id="hTurn">--:--</span><span class="sc">🏙 ${fa(sc[me.side].cities)} : ${fa(sc[1 - me.side].cities)}</span>${mine ? '<button data-a="skip">⏭ رد کردن نوبت</button>' : ''}<button data-a="surrender" style="background:#ef4444;color:#fff">🏳</button>`;
 }
 function startPlaying() { hide(); S.played = true; OM.active = true; OM.humans = new Set(M.v.players.filter(p => !p.bot).map(p => p.country)); ensureHud(); onTurn(); }
 function onTurn() {
@@ -106545,7 +106545,8 @@ function loadingScr(msg) {
 async function bootAfterAuth(skipLoading) {
   if (!skipLoading) loadingScr('در حال ورود به حساب…');
   await refreshMe(); S.cat = await api('GET', '/api/catalog'); await syncMe().catch(() => {}); ensureHud(); home();
-  every(40000, () => syncMe().catch(() => {}));
+  // تایمر مستقل: با عوض شدن صفحه پاک نمی‌شود تا رنگ و تیک بازیکنان همیشه تازه بماند
+  clearInterval(syncTimer); syncTimer = setInterval(() => { if (S.token) syncMe().catch(() => {}); }, 20000);
 }
 async function enter() {
   show();
