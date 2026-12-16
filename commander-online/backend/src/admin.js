@@ -4,6 +4,7 @@ import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS } from './catalog.js'
 import { rateLimit, validateNames } from './auth.js';
 import { getFlags, setFlags, cleanStyle, ensureStyle, publicStyle, allStyles } from './style.js';
 import { ensureGift, normCode, rewardsText, cleanRewards } from './gift.js';
+import { getCatalog, saveCatalogItem, deleteCatalogItem, saveCatalogConfig } from './catalog-store.js';
 
 const TOKEN_MS = 12 * 3600_000, enc = new TextEncoder();
 export const ADMIN_SCHEMA = [
@@ -66,10 +67,12 @@ export async function adminRoute(req, env, url) {
     return J({ accounts: acc.n, new_24h: news.n, online: onl.n, coins_total: coins.n, matches: mt1.n, matches_24h: mday.n, banned: banned.n, gift_active: codes.n, gift_redeemed: red.n, coins_in_24h: tx.inn, coins_out_24h: tx.out,
       top: top.results.map(r => ({ uid: uidOf(r.id), display_name: r.display_name, wins: r.wins, games: r.games, coins: r.coins })), signups: daily.results, settings: await getSettings(db) });
   }
-  if (m === 'GET' && p === '/catalog') return J({
-    countries: COUNTRY_LIST.map(c => ({ id: c.id, name: c.name, flag: c.flag, power: c.power, price: c.price, free: c.free })),
-    units: Object.values(UNITS).map(u => ({ id: u.id, name: u.name, icon: u.icon, price: u.price, only: u.only })), packs: COIN_PACKS, cfg: { start_coins: CFG.START_COINS, reward: CFG.REWARD },
-  });
+  if (m === 'GET' && p === '/catalog') return J(await getCatalog(db));
+  if (m === 'PUT' && p === '/catalog/cfg') { const b=await body(req), cfg=await saveCatalogConfig(db,b); await log(db,ip,'catalog_cfg','main',b); return J({ok:true,cfg}); }
+  if ((mt=p.match(/^\/catalog\/(country|unit|pack)\/([A-Za-z0-9_-]+)$/)) && m === 'PUT') { const b=await body(req), v=await saveCatalogItem(db,mt[1],decodeURIComponent(mt[2]),b); await log(db,ip,'catalog_update',mt[1]+':'+mt[2],b); return J({ok:true,item:v}); }
+  if ((mt=p.match(/^\/catalog\/(country|unit|pack)\/([A-Za-z0-9_-]+)$/)) && m === 'DELETE') { const kind=mt[1], id=decodeURIComponent(mt[2]); if(kind==='country' && COUNTRY_LIST.some(c=>c.id===id)) throw new ApiError(400,'base_country','کشورهای اصلی بازی قابل حذف نیستند'); await deleteCatalogItem(db,kind,id); await log(db,ip,'catalog_delete',kind+':'+id,''); return J({ok:true}); }
+  if (m === 'POST' && p === '/catalog/unit') { const b=await body(req); const v=await saveCatalogItem(db,'unit',b.id,b); await log(db,ip,'catalog_create','unit:'+v.id,b); return J({ok:true,item:v},201); }
+  if (m === 'POST' && p === '/catalog/pack') { const b=await body(req); const v=await saveCatalogItem(db,'pack',b.sku,b); await log(db,ip,'catalog_create','pack:'+v.sku,b); return J({ok:true,item:v},201); }
 
   // ---------- کاربران ----------
   if (m === 'GET' && p === '/users') {
@@ -108,7 +111,7 @@ export async function adminRoute(req, env, url) {
       await log(db, ip, 'coins', T, { delta: d, note: b.note }); return J({ ok: true, coins: a.coins + d });
     }
     if (act === 'items') {
-      const add = cleanRewards(b.add || []), rem = cleanRewards(b.remove || []);
+      const add = await cleanRewards(db, b.add || []), rem = await cleanRewards(db, b.remove || []);
       const st = [...add.map(r => db.prepare('INSERT OR IGNORE INTO owned_items(account_id,item_id,acquired_at) VALUES(?,?,?)').bind(id, r.kind + ':' + r.id, t)), ...rem.map(r => db.prepare('DELETE FROM owned_items WHERE account_id=? AND item_id=?').bind(id, r.kind + ':' + r.id))];
       if (st.length) await db.batch(st); await log(db, ip, 'items', T, { add, remove: rem }); return J({ ok: true });
     }
@@ -147,7 +150,7 @@ export async function adminRoute(req, env, url) {
     const b = await body(req); let code = normCode(b.code);
     if (!code) { const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; code = [...rand(10)].map(x => al[x % al.length]).join(''); }
     if (!/^[A-Z0-9؀-ۿ]{3,32}$/.test(code)) throw new ApiError(400, 'bad_code', 'کد باید ۳ تا ۳۲ حرف/عدد باشد');
-    const coins = int(b.coins), rewards = cleanRewards(b.rewards || []), maxU = int(b.max_uses), exp = int(b.expires_at);
+    const coins = int(b.coins), rewards = await cleanRewards(db, b.rewards || []), maxU = int(b.max_uses), exp = int(b.expires_at);
     if (coins < 0 || coins > 1_000_000_000) throw new ApiError(400, 'bad_coins', 'مقدار سکه نامعتبر است'); if (!coins && !rewards.length) throw new ApiError(400, 'empty', 'حداقل یک جایزه (سکه یا آیتم) لازم است');
     if (maxU < 0) throw new ApiError(400, 'bad_max', 'تعداد استفاده نامعتبر است'); if (exp && exp < now()) throw new ApiError(400, 'bad_exp', 'تاریخ انقضا گذشته است');
     try { await db.prepare('INSERT INTO gift_codes(code,coins,max_uses,used,active,expires_at,created_at,rewards,note) VALUES(?,?,?,0,1,?,?,?,?)').bind(code, coins, maxU, exp, now(), JSON.stringify(rewards), String(b.note || '').slice(0, 100)).run(); }
@@ -162,7 +165,7 @@ export async function adminRoute(req, env, url) {
     if ('max_uses' in b) { const v = int(b.max_uses); if (v < 0) throw new ApiError(400, 'bad_max'); set.push('max_uses=?'); bind.push(v); }
     if ('expires_at' in b) { set.push('expires_at=?'); bind.push(Math.max(0, int(b.expires_at))); }
     if ('note' in b) { set.push('note=?'); bind.push(String(b.note || '').slice(0, 100)); }
-    if ('coins' in b || 'rewards' in b) { const c = 'coins' in b ? int(b.coins) : g.coins, r = 'rewards' in b ? cleanRewards(b.rewards) : JSON.parse(g.rewards || '[]'); if (c < 0 || (!c && !r.length)) throw new ApiError(400, 'empty', 'حداقل یک جایزه لازم است'); set.push('coins=?', 'rewards=?'); bind.push(c, JSON.stringify(r)); }
+    if ('coins' in b || 'rewards' in b) { const c = 'coins' in b ? int(b.coins) : g.coins, r = 'rewards' in b ? await cleanRewards(db, b.rewards) : JSON.parse(g.rewards || '[]'); if (c < 0 || (!c && !r.length)) throw new ApiError(400, 'empty', 'حداقل یک جایزه لازم است'); set.push('coins=?', 'rewards=?'); bind.push(c, JSON.stringify(r)); }
     if (!set.length) throw new ApiError(400, 'nothing', 'تغییری ارسال نشد');
     await db.prepare(`UPDATE gift_codes SET ${set.join(',')} WHERE code=?`).bind(...bind, code).run(); await log(db, ip, 'gift_update', code, b); return J({ ok: true });
   }

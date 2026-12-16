@@ -6,7 +6,14 @@ export function makeD1(schemaPath) {
   const db = new DatabaseSync(':memory:'); db.exec(fs.readFileSync(schemaPath, 'utf8'));
   const mk = sql => {
     const st = { sql, args: [], bind(...a) { return Object.assign(Object.create(st), { args: a.map(x => x === undefined ? null : x) }); },
-      exec() { const s = db.prepare(sql); const kw = sql.trim().slice(0, 6).toUpperCase(); if (kw === 'SELECT') return { rows: s.all(...this.args), meta: { changes: 0 } }; const r = s.run(...this.args); return { rows: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
+      exec() { // node:sqlite در برخی نسخه‌ها ?1 و ?2 را مثل D1 نمی‌پذیرد؛ برای تست به ? معمولی تبدیل می‌کنیم.
+        const numbered = /\?(\d+)/g; let match, expanded = [], hasNumbered = false;
+        while ((match = numbered.exec(sql))) { hasNumbered = true; expanded.push(this.args[Number(match[1]) - 1]); }
+        const query = hasNumbered ? sql.replace(numbered, '?') : sql;
+        const s = db.prepare(query), args = hasNumbered ? expanded : this.args;
+        const kw = query.trim().slice(0, 6).toUpperCase(); if (kw === 'SELECT') return { rows: s.all(...args), meta: { changes: 0 } };
+        const r = s.run(...args); return { rows: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; 
+      },
       async run() { const r = this.exec(); return { success: true, meta: r.meta, results: [] }; },
       async first() { return this.exec().rows[0] ?? null; },
       async all() { return { results: this.exec().rows, meta: {} }; } };

@@ -1,5 +1,6 @@
 import { ApiError, now, rand, b64, unb64, hashPassword, sha256hex, safeEq, nameKey, uidOf } from './util.js';
 import { CFG } from './catalog.js';
+import { getCatalog } from './catalog-store.js';
 
 const SESSION_MS = 30 * 86400_000;
 export function validateNames({ display_name, username, password }, { needPass = true } = {}) {
@@ -42,13 +43,13 @@ export async function register(db, ip, b) {
   const dk = nameKey(d), uk = nameKey(u);
   if (await db.prepare('SELECT 1 x FROM accounts WHERE display_key=?').bind(dk).first()) throw new ApiError(409, 'display_taken', 'این نام نمایشی قبلاً انتخاب شده است');
   if (await db.prepare('SELECT 1 x FROM accounts WHERE username_key=?').bind(uk).first()) throw new ApiError(409, 'username_taken', 'این نام کاربری قبلاً انتخاب شده است');
-  const salt = rand(16), hash = await hashPassword(b.password, salt), t = now();
+  const salt = rand(16), hash = await hashPassword(b.password, salt), t = now(), startCoins = (await getCatalog(db)).cfg.start_coins ?? CFG.START_COINS;
   let id;
   try {
     // حساب + سکهٔ اولیه + تراکنش، همه با هم
     const res = await db.batch([
-      db.prepare('INSERT INTO accounts(username,username_key,display_name,display_key,pass_hash,pass_salt,coins,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?,?)').bind(u, uk, d, dk, hash, b64(salt), CFG.START_COINS, t, t),
-      db.prepare(`INSERT INTO transactions(account_id,kind,amount,balance_after,title,idem_key,created_at) VALUES(last_insert_rowid(),'bonus',?,?,?,?,?)`).bind(CFG.START_COINS, CFG.START_COINS, 'هدیهٔ ساخت حساب', null, t),
+      db.prepare('INSERT INTO accounts(username,username_key,display_name,display_key,pass_hash,pass_salt,coins,created_at,last_seen) VALUES(?,?,?,?,?,?,?,?,?)').bind(u, uk, d, dk, hash, b64(salt), startCoins, t, t),
+      db.prepare(`INSERT INTO transactions(account_id,kind,amount,balance_after,title,idem_key,created_at) VALUES(last_insert_rowid(),'bonus',?,?,?,?,?)`).bind(startCoins, startCoins, 'هدیهٔ ساخت حساب', null, t),
     ]);
     id = res[0].meta.last_row_id;
   } catch (e) { if (/UNIQUE/i.test(String(e.message))) throw new ApiError(409, 'taken', 'نام نمایشی یا نام کاربری قبلاً استفاده شده است'); throw e; }

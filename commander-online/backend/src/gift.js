@@ -2,6 +2,7 @@
 // افزودن کد: INSERT INTO gift_codes(code,coins,created_at) VALUES('CODE',1000,strftime('%s','now')*1000) روی D1
 import { ApiError, now } from './util.js';
 import { COUNTRY_MAP, UNITS } from './catalog.js';
+import { getCatalog } from './catalog-store.js';
 
 export const GIFT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS gift_codes (
@@ -34,13 +35,14 @@ export async function ensureGift(db) {
 export const normCode = s => String(s || '').normalize('NFKC').replace(/[\s\-_]/g, '').toUpperCase().slice(0, 32);
 
 // جایزه‌های آیتمی: کشور و یگان باید در کاتالوگ باشند؛ مدل ویژه شناسهٔ آزاد (حروف انگلیسی/عدد/_/-) دارد
-export function cleanRewards(list) {
+export async function cleanRewards(db, list) {
+  const catalog=await getCatalog(db), countries=new Set(catalog.countries.map(x=>x.id)), units=new Set(catalog.units.map(x=>x.id));
   if (!Array.isArray(list) || list.length > 12) throw new ApiError(400, 'bad_rewards', 'فهرست جایزه‌ها نامعتبر است');
   const seen = new Set(), out = [];
   for (const r of list) {
     const kind = String(r && r.kind), id = String((r && r.id) ?? '').trim();
-    if (kind === 'country' && !COUNTRY_MAP[id]) throw new ApiError(400, 'bad_reward', 'کشور نامعتبر: ' + id);
-    if (kind === 'unit' && !UNITS[id]) throw new ApiError(400, 'bad_reward', 'یگان نامعتبر: ' + id);
+    if (kind === 'country' && !countries.has(id)) throw new ApiError(400, 'bad_reward', 'کشور نامعتبر: ' + id);
+    if (kind === 'unit' && !units.has(id)) throw new ApiError(400, 'bad_reward', 'یگان نامعتبر: ' + id);
     if (kind === 'model' && !/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ApiError(400, 'bad_reward', 'شناسهٔ مدل فقط حروف انگلیسی/عدد/_/- (حداکثر ۴۰)');
     if (!['country', 'unit', 'model'].includes(kind)) throw new ApiError(400, 'bad_reward', 'نوع جایزه نامعتبر است');
     if (!seen.has(kind + ':' + id)) { seen.add(kind + ':' + id); out.push({ kind, id }); }
@@ -62,7 +64,7 @@ export async function redeemGift(db, accId, raw) {
   if (await db.prepare('SELECT 1 x FROM gift_redemptions WHERE code=? AND account_id=?').bind(code, accId).first()) throw new ApiError(409, 'already_used', 'شما قبلاً از این کد استفاده کرده‌اید');
   if (g.max_uses && g.used >= g.max_uses) throw new ApiError(410, 'exhausted_code', 'ظرفیت استفاده از این کد تمام شده است');
   // اتمیک: اگر هر مرحله رد شود هیچ‌چیز تغییر نمی‌کند (تکراری → UNIQUE کل batch را برمی‌گرداند)
-  let rw = []; try { rw = cleanRewards(JSON.parse(g.rewards || '[]')); } catch {}
+  let rw = []; try { rw = await cleanRewards(db, JSON.parse(g.rewards || '[]')); } catch {}
   let res;
   try {
     res = await db.batch([

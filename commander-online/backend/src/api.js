@@ -6,6 +6,7 @@ import { verifyMyket } from './iap.js';
 import { allStyles, getFlags, mutedUntil, setFlags } from './style.js';
 import { redeemGift } from './gift.js';
 import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
+import { getCatalog } from './catalog-store.js';
 
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
@@ -23,8 +24,9 @@ export async function getProfile(db, id) {
 }
 // کشورهایی که این بازیکن در آنلاین می‌تواند انتخاب کند (رایگان + خریداری‌شده) — توسط اتاق بازی هم استفاده می‌شود
 export async function unlockedCountries(db, accId) {
+  const catalog = await getCatalog(db);
   const own = (await db.prepare("SELECT item_id FROM owned_items WHERE account_id=? AND item_id LIKE 'country:%'").bind(accId).all()).results.map(r => r.item_id.slice(8));
-  return new Set([...COUNTRY_LIST.filter(c => c.free).map(c => c.id), ...own]);
+  return new Set([...catalog.countries.filter(c => c.free && c.active !== false).map(c => c.id), ...own]);
 }
 
 const SETTING_KEYS = { quality: ['low', 'medium', 'high', 'ultra'], shadows: ['off', 'low', 'high'], renderScale: [0.5, 0.75, 1, 1.25, 1.5], advancedRender: [true, false], device: null, fpsCap: [30, 45, 60, 90, 120], effects: [true, false], sound: [true, false], music: [true, false] };
@@ -68,6 +70,7 @@ const canManage = r => r && (r.role === 'leader' || r.role === 'officer');
 
 export async function route(req, env, url, ctx) {
   const db = env.DB, m = req.method, p = url.pathname, ip = req.headers.get('cf-connecting-ip') || 'local';
+  const catalog = await getCatalog(db), COUNTRY_LIST = catalog.countries.filter(c => c.active !== false), COUNTRY_MAP = Object.fromEntries(COUNTRY_LIST.map(c => [c.id,c])), UNITS = Object.fromEntries(catalog.units.filter(u => u.active !== false).map(u => [u.id,u])), COIN_PACKS = catalog.packs.filter(x => x.active !== false), BASE_CFG = (await import('./catalog.js')).CFG, CFG = {...BASE_CFG, START_COINS:catalog.cfg.start_coins??BASE_CFG.START_COINS, ALLIANCE_COST:catalog.cfg.alliance_cost??BASE_CFG.ALLIANCE_COST, REWARD:{...BASE_CFG.REWARD,...(catalog.cfg.reward||{})}};
   const q = url.searchParams;
 
   // ---------- عمومی ----------
@@ -116,7 +119,7 @@ export async function route(req, env, url, ctx) {
   // ---------- کاتالوگ و فروشگاه ----------
   if (m === 'GET' && p === '/api/catalog') {
     return J({
-      countries: COUNTRY_LIST.map(c => ({ id: c.id, name: c.name, flag: c.flag, power: c.power, cities: c.cities, price: c.price, free: c.free })),
+      countries: COUNTRY_LIST,
       units: Object.values(UNITS), packs: COIN_PACKS, iap_provider: env.IAP_PROVIDER || 'myket', iap_enabled: env.IAP_ENABLED === '1',
       cfg: { alliance_cost: CFG.ALLIANCE_COST, reward: CFG.REWARD, pick_seconds: CFG.PICK_SECONDS, turn_seconds: CFG.TURN_SECONDS, game_seconds: CFG.GAME_SECONDS },
     });

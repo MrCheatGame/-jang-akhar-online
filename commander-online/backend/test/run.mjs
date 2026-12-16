@@ -302,6 +302,24 @@ await t('ادمین: هدیهٔ سکه به همه، حالت تعمیر، اع�
   assert.equal((await adm('GET', '/matches')).status, 200);
 });
 
+await t('ادمین: مدیریت کاتالوگ زنده (قیمت کشور، یگان، بسته و اقتصاد پایه)', async () => {
+  const before=(await adm('GET','/catalog')).json;
+  assert.equal((await adm('PUT','/catalog/country/IRN',{price:8765,free:false})).status,200);
+  assert.equal((await call('GET','/api/catalog',{token:A})).json.countries.find(x=>x.id==='IRN').price,8765);
+  assert.equal((await adm('PUT','/catalog/unit/tank_nuke',{price:4321,name:'تانک آزمایشی'})).status,200);
+  assert.equal((await call('GET','/api/catalog',{token:A})).json.units.find(x=>x.id==='tank_nuke').price,4321);
+  assert.equal((await adm('POST','/catalog/unit',{id:'test_unit',name:'یگان تست',price:99,icon:'🧪'})).status,201);
+  assert.ok((await call('GET','/api/catalog',{token:A})).json.units.some(x=>x.id==='test_unit'));
+  assert.equal((await adm('POST','/catalog/pack',{sku:'coins_test',coins:100,bonus:10,priceToman:5000})).status,201);
+  assert.equal((await call('POST','/api/iap/verify',{token:A,body:{sku:'coins_test',purchaseToken:'TEST-new-pack'}})).status,200);
+  assert.equal((await adm('PUT','/catalog/pack/coins_test',{coins:250,bonus:25,priceToman:9000})).status,200);
+  assert.equal((await call('GET','/api/catalog',{token:A})).json.packs.find(x=>x.sku==='coins_test').coins,250);
+  assert.equal((await adm('PUT','/catalog/cfg',{start_coins:777,alliance_cost:1500,reward:{duel:222,team:444}})).status,200);
+  const fresh=await regA('CatalogUser','catalog_user'); assert.equal((await me(fresh)).coins,777);
+  assert.equal((await adm('DELETE','/catalog/unit/test_unit')).status,200);
+  assert.equal((await adm('DELETE','/catalog/pack/coins_test')).status,200);
+  assert.equal((await adm('DELETE','/catalog/country/IRN')).status,400);
+});
 await t('ادمین: ظاهر اسم، تیک، سکوت، پیام خصوصی و یادداشت', async () => {
   const P = await regA('StyleUser', 'style_user'), uid = (await me(P)).uid;
   assert.equal((await adm('POST', `/users/${uid}/style`, { color: 'red;x' })).status, 400);

@@ -4,16 +4,17 @@ import { mutedUntil } from './style.js';
 import { CFG, COUNTRY_MAP, COUNTRY_LIST } from './catalog.js';
 import { CITIES } from './gamedata.js';
 import { unlockedCountries } from './api.js';
+import { getCatalog } from './catalog-store.js';
 import { now, uidOf } from './util.js';
 
 const MAX_CHUNKS = 80, MAX_CHUNK_LEN = 140_000, MAX_CITY_CHANGES = 60, GRACE_MS = 10_000, DISCONNECT_FORFEIT_MS = 120_000;
 
 export async function settleMatch(db, S, winnerSide) {
-  const t = now(); const stmts = [];
+  const t = now(), rewardCfg = (await getCatalog(db)).cfg.reward || CFG.REWARD; const stmts = [];
   for (const [accId, p] of Object.entries(S.players)) {
     if (p.bot) continue; // حساب‌های بات مصنوعی‌اند و در آمار/دفترکل کاربران ثبت نمی‌شوند
     const res = winnerSide === null ? 'draw' : (p.side === winnerSide && !p.forfeited) ? 'win' : 'loss';
-    const reward = res === 'win' ? CFG.REWARD[S.mode] : 0, a = +accId;
+    const reward = res === 'win' ? (rewardCfg[S.mode] ?? CFG.REWARD[S.mode]) : 0, a = +accId;
     const w = res === 'win' ? 1 : 0, l = res === 'loss' ? 1 : 0, k = S.mode === 'duel' ? 'duel' : 'team';
     stmts.push(db.prepare('UPDATE match_players SET result=?,reward=?,country=? WHERE match_id=? AND account_id=? AND result IS NULL').bind(res, reward, p.country, S.id, a));
     stmts.push(db.prepare(`UPDATE accounts SET games=games+1,wins=wins+?,losses=losses+?,${k}_wins=${k}_wins+?,${k}_losses=${k}_losses+? WHERE id=? AND changes()=1`).bind(w, l, w, l, a));
@@ -266,7 +267,8 @@ export class MatchRoom {
     }
     S.winner = winner; await this.save();
     await settleMatch(this.env.DB, S, winner);
-    this.bcast({ type: 'result', winner, reason, scores: S.scores, reward: CFG.REWARD[S.mode] });
+    const rewardCfg = (await getCatalog(this.env.DB)).cfg.reward || CFG.REWARD;
+    this.bcast({ type: 'result', winner, reason, scores: S.scores, reward: rewardCfg[S.mode] ?? CFG.REWARD[S.mode] });
     const keys = []; for (let i = 0; i < MAX_CHUNKS; i++) keys.push(`snap:${S.snapVer}:${i}`); await this.st.storage.delete(keys);
     await this.st.storage.deleteAlarm();
   }

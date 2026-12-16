@@ -90,3 +90,6 @@ CREATE TABLE IF NOT EXISTS user_flags (
   account_id INTEGER PRIMARY KEY, color TEXT NOT NULL DEFAULT '', effect TEXT NOT NULL DEFAULT '', verified INTEGER NOT NULL DEFAULT 0,
   title TEXT NOT NULL DEFAULT '', badge TEXT NOT NULL DEFAULT '', muted_until INTEGER NOT NULL DEFAULT 0,
   message TEXT NOT NULL DEFAULT '', message_id INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '');
+
+-- کاتالوگ قابل ویرایش بازی از پنل ادمین
+CREATE TABLE IF NOT EXISTS game_catalog (kind TEXT NOT NULL, item_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind,item_id));
