@@ -1,5 +1,5 @@
 import { ApiError, J, body, now, nameKey, uidOf, idOfUid, UID_BASE } from './util.js';
-import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS, ability, itemKey } from './catalog.js';
+import { CFG as BASE_CFG, CFG, ability, itemKey } from './catalog.js';
 import * as auth from './auth.js';
 import { credit, purchase } from './wallet.js';
 import { verifyMyket } from './iap.js';
@@ -8,6 +8,14 @@ import { redeemGift } from './gift.js';
 import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
 import { getCatalog } from './catalog-store.js';
 
+function catalogView(catalog) {
+  const COUNTRY_LIST = catalog.countries.filter(c => c.active !== false);
+  const COUNTRY_MAP = Object.fromEntries(COUNTRY_LIST.map(c => [c.id, c]));
+  const UNITS = Object.fromEntries(catalog.units.filter(u => u.active !== false).map(u => [u.id, u]));
+  const COIN_PACKS = catalog.packs.filter(x => x.active !== false);
+  const CFG = { ...BASE_CFG, START_COINS: catalog.cfg.start_coins ?? BASE_CFG.START_COINS, ALLIANCE_COST: catalog.cfg.alliance_cost ?? BASE_CFG.ALLIANCE_COST, REWARD: { ...BASE_CFG.REWARD, ...(catalog.cfg.reward || {}) } };
+  return { COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS, CFG };
+}
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
 
@@ -70,7 +78,8 @@ const canManage = r => r && (r.role === 'leader' || r.role === 'officer');
 
 export async function route(req, env, url, ctx) {
   const db = env.DB, m = req.method, p = url.pathname, ip = req.headers.get('cf-connecting-ip') || 'local';
-  const catalog = await getCatalog(db), COUNTRY_LIST = catalog.countries.filter(c => c.active !== false), COUNTRY_MAP = Object.fromEntries(COUNTRY_LIST.map(c => [c.id,c])), UNITS = Object.fromEntries(catalog.units.filter(u => u.active !== false).map(u => [u.id,u])), COIN_PACKS = catalog.packs.filter(x => x.active !== false), BASE_CFG = (await import('./catalog.js')).CFG, CFG = {...BASE_CFG, START_COINS:catalog.cfg.start_coins??BASE_CFG.START_COINS, ALLIANCE_COST:catalog.cfg.alliance_cost??BASE_CFG.ALLIANCE_COST, REWARD:{...BASE_CFG.REWARD,...(catalog.cfg.reward||{})}};
+  // کاتالوگ فقط وقتی لازم است خوانده می‌شود (بررسی خودکار، دوستان، چت و ... به آن دست نمی‌زنند)
+  let _cat; const cat = async ({ fresh = false } = {}) => (!fresh && _cat) || (_cat = catalogView(await getCatalog(db, { fresh })));
   const q = url.searchParams;
 
   // ---------- عمومی ----------
@@ -118,6 +127,7 @@ export async function route(req, env, url, ctx) {
 
   // ---------- کاتالوگ و فروشگاه ----------
   if (m === 'GET' && p === '/api/catalog') {
+    const { COUNTRY_LIST, UNITS, COIN_PACKS, CFG } = await cat();
     return J({
       countries: COUNTRY_LIST,
       units: Object.values(UNITS), packs: COIN_PACKS, iap_provider: env.IAP_PROVIDER || 'myket', iap_enabled: env.IAP_ENABLED === '1',
@@ -126,6 +136,7 @@ export async function route(req, env, url, ctx) {
   }
   let mt;
   if (m === 'GET' && (mt = p.match(/^\/api\/shop\/country\/([A-Z]{3})$/))) {
+    const { COUNTRY_MAP, UNITS } = await cat();
     const c = COUNTRY_MAP[mt[1]]; if (!c) throw new ApiError(404, 'not_found');
     return J({ country: c, abilities: ability(c), units: Object.values(UNITS).filter(u => u.only === c.id), general_units: Object.values(UNITS).filter(u => !u.only) });
   }
@@ -134,6 +145,7 @@ export async function route(req, env, url, ctx) {
     const country = b.country ? String(b.country) : null;
     const unitIds = [...new Set(Array.isArray(b.units) ? b.units.map(String) : [])];
     const idem = String(b.idem || '').slice(0, 64); if (!idem) throw new ApiError(400, 'idem_required');
+    const { COUNTRY_MAP, UNITS } = await cat({ fresh: true });   // خرید: قیمت همیشه مستقیم از دیتابیس
     if (!country && !unitIds.length) throw new ApiError(400, 'empty_cart', 'سبد خرید خالی است');
     const owned = new Set((await db.prepare('SELECT item_id FROM owned_items WHERE account_id=?').bind(me.id).all()).results.map(r => r.item_id));
     const items = []; let total = 0; const lines = [];
@@ -163,6 +175,7 @@ export async function route(req, env, url, ctx) {
   // ---------- خرید سکه (درون‌برنامه‌ای مایکت) ----------
   if (m === 'POST' && p === '/api/iap/verify') {
     const b = await body(req);
+    const { COIN_PACKS } = await cat({ fresh: true });
     const pack = COIN_PACKS.find(x => x.sku === b.sku); if (!pack) throw new ApiError(400, 'bad_sku');
     const tokenStr = String(b.purchaseToken || '').slice(0, 300); if (!tokenStr) throw new ApiError(400, 'no_token');
     const provider = env.IAP_PROVIDER || 'myket';
@@ -227,7 +240,7 @@ export async function route(req, env, url, ctx) {
     return J({ alliances: rows, capacity: CFG.MAX_ALLIANCE_MEMBERS });
   }
   if (m === 'GET' && p === '/api/alliances/mine') {
-    const r = await myAllianceRole(db, me.id);
+    const r = await myAllianceRole(db, me.id), { CFG } = await cat();
     const invites = (await db.prepare(`SELECT r.alliance_id id,al.name,al.tag FROM alliance_requests r JOIN alliances al ON al.id=r.alliance_id WHERE r.account_id=? AND r.kind='invite'`).bind(me.id).all()).results;
     return J({ alliance: r ? await allianceView(db, r.alliance_id, me.id) : null, invites, cost: CFG.ALLIANCE_COST });
   }
@@ -240,7 +253,7 @@ export async function route(req, env, url, ctx) {
     if (await myAllianceRole(db, me.id)) throw new ApiError(409, 'in_alliance', 'شما عضو یک اتحاد هستید');
     if (await db.prepare('SELECT 1 x FROM alliances WHERE name_key=?').bind(nameKey(name)).first()) throw new ApiError(409, 'name_taken', 'این نام اتحاد قبلاً انتخاب شده');
     if (await db.prepare('SELECT 1 x FROM alliances WHERE tag_key=?').bind(nameKey(tag)).first()) throw new ApiError(409, 'tag_taken', 'این برچسب قبلاً انتخاب شده');
-    const t = now(), cost = CFG.ALLIANCE_COST;
+    const t = now(), cost = (await cat({ fresh: true })).CFG.ALLIANCE_COST;
     let res;
     try {
       res = await db.batch([

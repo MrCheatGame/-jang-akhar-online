@@ -67,7 +67,7 @@ export async function adminRoute(req, env, url) {
     return J({ accounts: acc.n, new_24h: news.n, online: onl.n, coins_total: coins.n, matches: mt1.n, matches_24h: mday.n, banned: banned.n, gift_active: codes.n, gift_redeemed: red.n, coins_in_24h: tx.inn, coins_out_24h: tx.out,
       top: top.results.map(r => ({ uid: uidOf(r.id), display_name: r.display_name, wins: r.wins, games: r.games, coins: r.coins })), signups: daily.results, settings: await getSettings(db) });
   }
-  if (m === 'GET' && p === '/catalog') return J(await getCatalog(db));
+  if (m === 'GET' && p === '/catalog') return J(await getCatalog(db, { fresh: true }));
   if (m === 'PUT' && p === '/catalog/cfg') { const b=await body(req), cfg=await saveCatalogConfig(db,b); await log(db,ip,'catalog_cfg','main',b); return J({ok:true,cfg}); }
   if ((mt=p.match(/^\/catalog\/(country|unit|pack)\/([A-Za-z0-9_-]+)$/)) && m === 'PUT') { const b=await body(req), v=await saveCatalogItem(db,mt[1],decodeURIComponent(mt[2]),b); await log(db,ip,'catalog_update',mt[1]+':'+mt[2],b); return J({ok:true,item:v}); }
   if ((mt=p.match(/^\/catalog\/(country|unit|pack)\/([A-Za-z0-9_-]+)$/)) && m === 'DELETE') { const kind=mt[1], id=decodeURIComponent(mt[2]); if(kind==='country' && COUNTRY_LIST.some(c=>c.id===id)) throw new ApiError(400,'base_country','کشورهای اصلی بازی قابل حذف نیستند'); await deleteCatalogItem(db,kind,id); await log(db,ip,'catalog_delete',kind+':'+id,''); return J({ok:true}); }

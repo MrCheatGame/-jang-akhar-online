@@ -335,4 +335,33 @@ await t('ادمین: ظاهر اسم، تیک، سکوت، پیام خصوصی �
   const { mutedUntil } = await import('../src/style.js'); assert.ok(await mutedUntil(env.DB, uid - 10000000));
   await adm('POST', `/users/${uid}/style`, {}); assert.equal((await call('GET', '/api/styles', { token: P })).json.styles[uid], undefined);
 });
+console.log('— کش کاتالوگ');
+await t('کاتالوگ: درخواست‌های بی‌ربط نمی‌خوانند؛ کش ۶۰ ثانیه‌ای؛ ادمین و خرید تازه می‌خوانند', async () => {
+  const cs = await import('../src/catalog-store.js');
+  const reads = { n: 0 }, orig = env.DB.prepare;
+  env.DB.prepare = sql => { if (/FROM game_catalog/i.test(sql) && /^\s*SELECT kind,item_id,data/i.test(sql)) reads.n++; return orig(sql); };
+  try {
+    const tk = (await call('POST', '/api/register', { ip: '7.7.7.7', body: { display_name: 'کش‌تست', username: 'cache_user', password: 'secret1' } })).json.token; assert.ok(tk);
+    cs.invalidateCatalogCache(); reads.n = 0;
+    // مسیرهایی که به کاتالوگ ربطی ندارند
+    for (const path of ['/api/heartbeat', '/api/friends', '/api/notifications', '/api/me', '/api/styles']) await call(path === '/api/heartbeat' ? 'POST' : 'GET', path, { token: tk });
+    assert.equal(reads.n, 0, 'مسیرهای بی‌ربط نباید کاتالوگ بخوانند');
+    // چند درخواست کاتالوگ = فقط یک خواندن
+    for (let i = 0; i < 5; i++) assert.equal((await call('GET', '/api/catalog', { token: tk })).status, 200);
+    assert.equal(reads.n, 1, 'کاتالوگ باید کش شود');
+    // خرید همیشه تازه می‌خواند
+    const before = reads.n; await call('POST', '/api/shop/purchase', { token: tk, body: { country: 'ZZZ', idem: 'c1' } });
+    assert.equal(reads.n, before + 1, 'خرید باید مستقیم از دیتابیس بخواند');
+    // ذخیرهٔ ادمین کش را فوراً باطل می‌کند
+    const cat0 = (await call('GET', '/api/catalog', { token: tk })).json.countries.find(c => !c.free);
+    await cs.saveCatalogItem(env.DB, 'country', cat0.id, { price: cat0.price + 7 });
+    const cat1 = (await call('GET', '/api/catalog', { token: tk })).json.countries.find(c => c.id === cat0.id);
+    assert.equal(cat1.price, cat0.price + 7, 'بعد از ذخیره قیمت جدید باید فوراً دیده شود');
+    await cs.saveCatalogItem(env.DB, 'country', cat0.id, { price: cat0.price });
+    // انقضای ۶۰ ثانیه
+    const realNow = Date.now; try { cs.invalidateCatalogCache(); await cs.getCatalog(env.DB); const r0 = reads.n; Date.now = () => realNow() + 59_000; await cs.getCatalog(env.DB); assert.equal(reads.n, r0, 'قبل از ۶۰ ثانیه از کش'); Date.now = () => realNow() + 61_000; await cs.getCatalog(env.DB); assert.equal(reads.n, r0 + 1, 'بعد از ۶۰ ثانیه تازه‌سازی'); } finally { Date.now = realNow; }
+    // خواندن تازه (ادمین)
+    const r1 = reads.n; await cs.getCatalog(env.DB, { fresh: true }); assert.equal(reads.n, r1 + 1);
+  } finally { env.DB.prepare = orig; cs.invalidateCatalogCache(); }
+});
 console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);
