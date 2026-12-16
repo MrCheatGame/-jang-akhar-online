@@ -2,6 +2,7 @@
 import { ApiError, J, body, now, uidOf, idOfUid, sha256hex, safeEq, hashPassword, rand, b64, nameKey } from './util.js';
 import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS } from './catalog.js';
 import { rateLimit, validateNames } from './auth.js';
+import { getFlags, setFlags, cleanStyle, ensureStyle, publicStyle, allStyles } from './style.js';
 import { ensureGift, normCode, rewardsText, cleanRewards } from './gift.js';
 
 const TOKEN_MS = 12 * 3600_000, enc = new TextEncoder();
@@ -10,7 +11,7 @@ export const ADMIN_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS server_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
 ];
 let ready = false;
-async function ensure(db) { if (ready) return; await db.batch(ADMIN_SCHEMA.map(q => db.prepare(q))); await ensureGift(db); ready = true; }
+async function ensure(db) { if (ready) return; await db.batch(ADMIN_SCHEMA.map(q => db.prepare(q))); await ensureGift(db); await ensureStyle(db); ready = true; }
 
 // ---- تنظیمات سرور (تعمیر/اعلان) ----
 export async function getSettings(db) {
@@ -75,11 +76,11 @@ export async function adminRoute(req, env, url) {
     const s = String(q.get('q') ?? '').trim(), page = Math.max(0, int(q.get('page'))), per = 30, sort = { new: 'id DESC', wins: 'wins DESC', coins: 'coins DESC', seen: 'last_seen DESC' }[q.get('sort')] || 'id DESC';
     const flt = q.get('filter'), where = [], bind = [];
     if (s) { if (/^\d+$/.test(s) && +s > 10_000_000) { where.push('id=?'); bind.push(idOfUid(s)); } else { where.push('(username_key LIKE ? OR display_key LIKE ?)'); const k = '%' + nameKey(s).replace(/[%_]/g, '') + '%'; bind.push(k, k); } }
-    if (flt === 'banned') where.push('banned=1'); if (flt === 'online') { where.push('last_seen>?'); bind.push(cut); }
+    if (flt === 'banned') where.push('banned=1'); if (flt === 'verified') where.push('id IN (SELECT account_id FROM user_flags WHERE verified=1)'); if (flt === 'muted') { where.push('id IN (SELECT account_id FROM user_flags WHERE muted_until>?)'); bind.push(now()); } if (flt === 'online') { where.push('last_seen>?'); bind.push(cut); }
     const W = where.length ? 'WHERE ' + where.join(' AND ') : '';
     const tot = (await db.prepare(`SELECT COUNT(*) n FROM accounts ${W}`).bind(...bind).first()).n;
     const rows = (await db.prepare(`SELECT * FROM accounts ${W} ORDER BY ${sort} LIMIT ${per} OFFSET ${page * per}`).bind(...bind).all()).results;
-    return J({ total: tot, page, per, users: rows.map(a => userRow(a, cut)) });
+    return J({ total: tot, page, per, users: await allStyles(db).then(st => rows.map(a => ({ ...userRow(a, cut), style: st[uidOf(a.id)] || null }))) });
   }
   if ((mt = p.match(/^\/users\/(\d+)$/)) && m === 'GET') {
     const id = idOfUid(mt[1]), a = await db.prepare('SELECT * FROM accounts WHERE id=?').bind(id).first(); if (!a) throw new ApiError(404, 'not_found', 'کاربر پیدا نشد');
@@ -88,11 +89,16 @@ export async function adminRoute(req, env, url) {
     const ms = (await db.prepare("SELECT m.id,m.mode,m.finished_at,p.result,p.reward,p.country FROM match_players p JOIN matches m ON m.id=p.match_id WHERE p.account_id=? ORDER BY m.created_at DESC LIMIT 10").bind(id).all()).results;
     const al = await db.prepare('SELECT al.name,al.tag,m.role FROM alliance_members m JOIN alliances al ON al.id=m.alliance_id WHERE m.account_id=?').bind(id).first();
     const gifts = (await db.prepare('SELECT code,created_at FROM gift_redemptions WHERE account_id=? ORDER BY created_at DESC').bind(id).all()).results;
-    return J({ user: { ...userRow(a, cut), duel_wins: a.duel_wins, duel_losses: a.duel_losses, team_wins: a.team_wins, team_losses: a.team_losses }, owned, transactions: tx, matches: ms, alliance: al || null, gifts });
+    const f = await getFlags(db, id);
+    return J({ flags: { style: publicStyle(f), muted_until: f && f.muted_until > now() ? f.muted_until : 0, message: f?.message || '', note: f?.note || '' }, user: { ...userRow(a, cut), duel_wins: a.duel_wins, duel_losses: a.duel_losses, team_wins: a.team_wins, team_losses: a.team_losses }, owned, transactions: tx, matches: ms, alliance: al || null, gifts });
   }
   if ((mt = p.match(/^\/users\/(\d+)\/(\w+)$/)) && m === 'POST') {
     const id = idOfUid(mt[1]), act = mt[2], b = await body(req), a = await db.prepare('SELECT * FROM accounts WHERE id=?').bind(id).first(); if (!a) throw new ApiError(404, 'not_found', 'کاربر پیدا نشد');
     const T = `${a.display_name} (${mt[1]})`, t = now();
+    if (act === 'style') { const s = cleanStyle(b); await setFlags(db, id, s); await log(db, ip, 'style', T, s); return J({ ok: true }); }
+    if (act === 'mute') { const h = Math.min(8760, Math.max(0, int(b.hours))); await setFlags(db, id, { muted_until: h ? t + h * 3600_000 : 0 }); await log(db, ip, h ? 'mute' : 'unmute', T, { hours: h }); return J({ ok: true }); }
+    if (act === 'message') { const text = String(b.text || '').trim().slice(0, 300); await setFlags(db, id, { message: text, message_id: text ? t : 0 }); await log(db, ip, 'message', T, { text }); return J({ ok: true }); }
+    if (act === 'note') { await setFlags(db, id, { note: String(b.text || '').trim().slice(0, 300) }); await log(db, ip, 'note', T, ''); return J({ ok: true }); }
     if (act === 'coins') {
       const d = int(b.delta); if (!d || Math.abs(d) > 1_000_000_000) throw new ApiError(400, 'bad_amount', 'مقدار نامعتبر است');
       if (a.coins + d < 0) throw new ApiError(400, 'negative', 'موجودی نمی‌تواند منفی شود');

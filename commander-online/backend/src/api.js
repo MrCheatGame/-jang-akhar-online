@@ -3,6 +3,7 @@ import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS, ability, itemKey } f
 import * as auth from './auth.js';
 import { credit, purchase } from './wallet.js';
 import { verifyMyket } from './iap.js';
+import { allStyles, getFlags, mutedUntil, setFlags } from './style.js';
 import { redeemGift } from './gift.js';
 import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
 
@@ -89,7 +90,14 @@ export async function route(req, env, url, ctx) {
   if (m === 'POST' && p === '/api/heartbeat') {
     await db.prepare('UPDATE accounts SET last_seen=?1 WHERE id=?2 AND last_seen<?3').bind(now(), me.id, now() - 30_000).run();
     const c = await db.prepare('SELECT coins FROM accounts WHERE id=?').bind(me.id).first();
-    return J({ coins: c.coins });
+    const f = await getFlags(db, me.id);
+    return J({ coins: c.coins, notice: f && f.message ? { id: f.message_id, text: f.message } : null });
+  }
+  if (m === 'GET' && p === '/api/styles') return J({ styles: await allStyles(db) });
+  if (m === 'POST' && p === '/api/notice/ack') {
+    const f = await getFlags(db, me.id);
+    if (f && f.message_id === int((await body(req)).id)) await setFlags(db, me.id, { message: '', message_id: 0 });
+    return J({ ok: true });
   }
   if (m === 'PUT' && p === '/api/me/settings') {
     const s = cleanSettings((await body(req)).settings);
@@ -273,10 +281,11 @@ export async function route(req, env, url, ctx) {
     if (act === 'messages') {
       if (m === 'GET') {
         const after = int(q.get('after'), 0);
-        const rows = (await db.prepare('SELECT g.id,g.text,g.created_at,a.display_name FROM alliance_messages g JOIN accounts a ON a.id=g.account_id WHERE g.alliance_id=? AND g.id>? ORDER BY g.id DESC LIMIT 50').bind(aid, after).all()).results;
+        const rows = (await db.prepare('SELECT g.id,g.text,g.created_at,g.account_id+10000000 uid,a.display_name FROM alliance_messages g JOIN accounts a ON a.id=g.account_id WHERE g.alliance_id=? AND g.id>? ORDER BY g.id DESC LIMIT 50').bind(aid, after).all()).results;
         return J({ messages: rows.reverse() });
       }
       const text = String((await body(req)).text ?? '').trim().slice(0, 300); if (!text) throw new ApiError(400, 'empty');
+      if (await mutedUntil(db, me.id)) throw new ApiError(403, 'muted', 'چت شما توسط مدیریت موقتاً بسته شده است');
       await rateLimit2(db, 'msg:' + me.id, 20, 30_000);
       await db.prepare('INSERT INTO alliance_messages(alliance_id,account_id,text,created_at) VALUES(?,?,?,?)').bind(aid, me.id, text, now()).run(); return J({ ok: true });
     }

@@ -79,6 +79,16 @@ label.f{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 5px;font-w
   #bnav button{flex:1;min-width:62px;background:none;border:0;padding:6px 2px;font-size:10.5px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:1px}
   #bnav button.on{color:var(--acc)}#bnav .ic{font-size:20px}
 }
+.nm-tick{width:1.05em;height:1.05em;vertical-align:-.18em;margin-inline-start:4px;flex:none}
+.nm-title{display:inline-block;font-size:10px;font-weight:700;margin-inline-start:6px;padding:0 7px;border-radius:99px;background:rgba(167,139,250,.18);border:1px solid rgba(167,139,250,.45);color:#c4b5fd;vertical-align:middle;-webkit-text-fill-color:#c4b5fd}
+.nm-glow{text-shadow:0 0 8px currentColor}
+.nm-rainbow,.nm-gold,.nm-fire{background-size:200% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:nmMove 3s linear infinite}
+.nm-rainbow{background-image:linear-gradient(90deg,#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f87171)}
+.nm-gold{background-image:linear-gradient(90deg,#b45309,#fde68a,#f59e0b,#fff7d6,#b45309)}
+.nm-fire{background-image:linear-gradient(90deg,#ef4444,#f97316,#facc15,#f97316,#ef4444)}
+@keyframes nmMove{to{background-position:-200% center}}
+.preview{text-align:center;font-size:20px;font-weight:900;padding:14px;border-radius:12px;background:#0b1322;border:1px dashed var(--line);margin-bottom:6px}
+.sw{width:32px;height:32px;border-radius:50%;padding:0;border:2px solid var(--line)}.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
 .scroll{max-height:280px;overflow-y:auto}
 .pill-o{font-size:11px;color:var(--mut)}
 </style>
@@ -159,6 +169,11 @@ function go(p) { PAGE = p; drawNav(); $('#main').innerHTML = '<div class="sub" s
 
 const head = (t, s, extra = '') => `<div class="top"><div><h1>${t}</h1><div class="sub">${s}</div></div><div class="sp"></div>${extra}</div>`;
 const V = {};
+const TICK = '<svg class="nm-tick" viewBox="0 0 24 24" aria-label="تأیید شده"><circle cx="12" cy="12" r="11" fill="#1d9bf0"/><path d="M6.5 12.5l3.7 3.6 7.3-7.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const nm = (name, s) => { if (!s) return esc(name); const color = /^#[0-9a-f]{6}$/.test(s.c) ? s.c : ''; return `${s.b ? esc(s.b) + ' ' : ''}<span class="nm ${s.e ? 'nm-' + esc(s.e) : ''}" style="${color ? 'color:' + color : ''}">${esc(name)}</span>${s.v ? TICK : ''}${s.t ? `<span class="nm-title">${esc(s.t)}</span>` : ''}`; };
+const COLORS = ['', '#f87171', '#fb923c', '#fbbf24', '#34d399', '#22d3ee', '#60a5fa', '#a78bfa', '#f472b6'];
+const EFFECTS = [['', 'بدون افکت'], ['glow', '✨ درخشان'], ['rainbow', '🌈 رنگین‌کمان'], ['gold', '👑 طلایی'], ['fire', '🔥 آتشین']];
+const BADGES = ['', '👑', '⭐', '🔥', '💎', '⚡', '🏆', '🛡️', '🐺', '🦅'];
 
 /* ---------- داشبورد ---------- */
 V.dash = async () => {
@@ -176,12 +191,12 @@ V.dash = async () => {
 V.users = async () => {
   const u = ST.users;
   $('#main').innerHTML = head('کاربران', 'جستجو و مدیریت حساب‌ها') + `<div class="card"><div class="row"><input class="grow" id="uq" placeholder="🔍 نام نمایشی، نام کاربری یا شناسه" value="${esc(u.q)}"><select id="us" style="width:auto"><option value="new">جدیدترین</option><option value="wins">بیشترین برد</option><option value="coins">بیشترین سکه</option><option value="seen">آخرین حضور</option></select></div>
-    <div class="tabs" style="margin:10px 0 0">${[['', 'همه'], ['online', '🟢 آنلاین'], ['banned', '⛔ مسدود']].map(([f, t]) => `<button class="${u.filter === f ? 'on' : ''}" data-f="${f}">${t}</button>`).join('')}</div></div><div id="ul"></div>`;
+    <div class="tabs" style="margin:10px 0 0">${[['', 'همه'], ['online', '🟢 آنلاین'], ['verified', '✔️ تیک‌دار'], ['muted', '🔇 سکوت'], ['banned', '⛔ مسدود']].map(([f, t]) => `<button class="${u.filter === f ? 'on' : ''}" data-f="${f}">${t}</button>`).join('')}</div></div><div id="ul"></div>`;
   $('#us').value = u.sort; let tm; $('#uq').oninput = e => { u.q = e.target.value; u.page = 0; clearTimeout(tm); tm = setTimeout(load, 350); };
   $('#us').onchange = e => { u.sort = e.target.value; u.page = 0; load(); }; document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { u.filter = b.dataset.f; V.users(); });
   async function load() {
     const r = await api('GET', `/users?q=${encodeURIComponent(u.q)}&page=${u.page}&sort=${u.sort}&filter=${u.filter}`), pages = Math.ceil(r.total / r.per);
-    $('#ul').innerHTML = `<div class="sub" style="margin:0 4px 8px">${fa(r.total)} حساب</div><div class="card"><div class="list">${r.users.map(x => `<div class="it" style="cursor:pointer" data-u="${x.uid}"><div class="av">${esc([...x.display_name][0] || '?')}</div><div class="grow"><b>${esc(x.display_name)}</b> ${x.banned ? '<span class="chip bad">مسدود</span>' : ''}<span class="sub ltr" style="direction:ltr;text-align:right">@${esc(x.username)} · ${x.uid}</span></div><div style="text-align:left"><span class="chip acc">🪙 ${fa(x.coins)}</span><span class="sub"><span class="dot ${x.online ? 'on' : ''}"></span> ${x.online ? 'آنلاین' : ago(x.last_seen)}</span></div></div>`).join('') || '<div class="sub" style="padding:14px">کاربری پیدا نشد</div>'}</div></div>
+    $('#ul').innerHTML = `<div class="sub" style="margin:0 4px 8px">${fa(r.total)} حساب</div><div class="card"><div class="list">${r.users.map(x => `<div class="it" style="cursor:pointer" data-u="${x.uid}"><div class="av">${esc([...x.display_name][0] || '?')}</div><div class="grow"><b>${nm(x.display_name, x.style)}</b> ${x.banned ? '<span class="chip bad">مسدود</span>' : ''}<span class="sub ltr" style="direction:ltr;text-align:right">@${esc(x.username)} · ${x.uid}</span></div><div style="text-align:left"><span class="chip acc">🪙 ${fa(x.coins)}</span><span class="sub"><span class="dot ${x.online ? 'on' : ''}"></span> ${x.online ? 'آنلاین' : ago(x.last_seen)}</span></div></div>`).join('') || '<div class="sub" style="padding:14px">کاربری پیدا نشد</div>'}</div></div>
       ${pages > 1 ? `<div class="row" style="justify-content:center"><button ${u.page ? '' : 'disabled'} id="pp">قبلی</button><span class="sub">صفحه ${fa(u.page + 1)} از ${fa(pages)}</span><button ${u.page + 1 < pages ? '' : 'disabled'} id="pn">بعدی</button></div>` : ''}`;
     document.querySelectorAll('[data-u]').forEach(x => x.onclick = () => userSheet(x.dataset.u)); if ($('#pp')) { $('#pp').onclick = () => { u.page--; load(); }; $('#pn').onclick = () => { u.page++; load(); }; }
   }
@@ -189,12 +204,22 @@ V.users = async () => {
 };
 const opts = (arr, f) => arr.map(f).join('');
 async function userSheet(uid) {
-  const r = await act(() => api('GET', '/users/' + uid)); if (!r) return; const u = r.user;
+  const r = await act(() => api('GET', '/users/' + uid)); if (!r) return; const u = r.user, f = r.flags, st = { c: '', e: '', v: 0, t: '', b: '', ...(f.style || {}) };
   const refresh = () => userSheet(uid), call = (p, b, msg) => act(() => api('POST', `/users/${uid}/${p}`, b), msg).then(x => { if (x) { refresh(); if (PAGE === 'users') V.users(); } });
-  openSheet(`<div class="sh-h"><div class="av">${esc([...u.display_name][0] || '?')}</div><h2>${esc(u.display_name)}<span class="sub ltr" style="display:block;direction:ltr;text-align:right">@${esc(u.username)} · ${u.uid}</span></h2><button onclick="closeSheet()">✕</button></div>
+  openSheet(`<div class="sh-h"><div class="av">${esc([...u.display_name][0] || '?')}</div><h2>${nm(u.display_name, f.style)}<span class="sub ltr" style="display:block;direction:ltr;text-align:right">@${esc(u.username)} · ${u.uid}</span></h2><button onclick="closeSheet()">✕</button></div>
   <div class="row" style="margin-bottom:10px">${u.banned ? '<span class="chip bad">⛔ مسدود</span>' : '<span class="chip ok">فعال</span>'}<span class="chip acc">🪙 ${fa(u.coins)}</span><span class="chip">${u.online ? '🟢 آنلاین' : '⚪ ' + ago(u.last_seen)}</span>${r.alliance ? `<span class="chip vio">🏛️ ${esc(r.alliance.name)}</span>` : ''}</div>
   <div class="kv"><span>عضویت</span><b>${fdate(u.created_at)}</b><span>بازی / برد / باخت</span><b>${fa(u.games)} / ${fa(u.wins)} / ${fa(u.losses)}</b><span>دوئل (برد/باخت)</span><b>${fa(u.duel_wins)} / ${fa(u.duel_losses)}</b><span>تیمی (برد/باخت)</span><b>${fa(u.team_wins)} / ${fa(u.team_losses)}</b></div>
-  <div class="card" style="margin-top:14px"><h2>🪙 تغییر سکه</h2><div class="row"><input class="grow ltr" id="cd" type="number" placeholder="مثلاً 500 یا -200"><input class="grow" id="cn" placeholder="توضیح (اختیاری)"></div>
+  <div class="card" style="margin-top:14px"><h2>🎨 ظاهر اسم در بازی</h2><div class="preview" id="pv"></div>
+    <label class="f">رنگ اسم</label><div class="row">${COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c || '#e8eef9'}" title="${c || 'پیش‌فرض'}"></button>`).join('')}<input type="color" id="cc" style="width:52px;height:36px;padding:2px" value="${st.c || '#ffffff'}" title="رنگ دلخواه"></div>
+    <label class="f">افکت (رنگین‌کمان، طلایی و آتشین جای رنگ را می‌گیرند)</label><select id="fx">${EFFECTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+    <div class="row" style="margin-top:12px"><button class="switch ${st.v ? 'on' : ''}" id="vf"></button><b>تیک آبی ${TICK}</b></div>
+    <label class="f">لقب کنار اسم</label><input id="tt" maxlength="18" value="${esc(st.t)}" placeholder="مثلاً فرمانده برتر">
+    <label class="f">نشان قبل از اسم</label><div class="row">${BADGES.map(b => `<button class="btn-s" data-b="${b}">${b || 'هیچ'}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn-p grow" id="ssave">💾 ذخیره ظاهر</button><button id="sclr">حذف همه</button></div></div>
+  <div class="card"><h2>🔇 سکوت چت</h2><div class="sub" style="margin-bottom:8px">${f.muted_until ? 'ساکت تا ' + fdate(f.muted_until) : 'چت این بازیکن باز است'}</div><div class="row">${[[1, '۱ ساعت'], [24, '۱ روز'], [168, '۷ روز'], [720, '۳۰ روز']].map(([h, t]) => `<button class="btn-s" data-mu="${h}">${t}</button>`).join('')}${f.muted_until ? '<button class="btn-s btn-g" data-mu="0">رفع سکوت</button>' : ''}</div></div>
+  <div class="card"><h2>📩 پیام خصوصی به بازیکن</h2><div class="sub" style="margin-bottom:6px">${f.message ? '⏳ پیام قبلی هنوز دیده نشده است' : 'در بازی به صورت پنجره نمایش داده می‌شود'}</div><textarea id="msg" rows="2" maxlength="300">${esc(f.message)}</textarea><button class="btn-g" id="msend" style="margin-top:8px">ارسال</button></div>
+  <div class="card"><h2>📝 یادداشت ادمین</h2><textarea id="nt" rows="2" maxlength="300" placeholder="فقط در پنل دیده می‌شود">${esc(f.note)}</textarea><button id="nsave" style="margin-top:8px">ذخیره یادداشت</button></div>
+  <div class="card"><h2>🪙 تغییر سکه</h2><div class="row"><input class="grow ltr" id="cd" type="number" placeholder="مثلاً 500 یا -200"><input class="grow" id="cn" placeholder="توضیح (اختیاری)"></div>
     <div class="row" style="margin-top:8px">${[100, 1000, 10000, 100000].map(v => `<button class="btn-s" data-q="${v}">+${fa(v)}</button>`).join('')}<button class="btn-p grow" id="cgo">اعمال</button></div></div>
   <div class="card"><h2>🎖️ آیتم‌ها (${fa(r.owned.length)})</h2><div class="row" style="margin-bottom:8px">${r.owned.map(o => `<span class="chip vio">${esc(o.name)} <button data-rm="${esc(o.id)}" title="حذف">✕</button></span>`).join('') || '<span class="sub">آیتمی ندارد</span>'}</div>
     <div class="row"><select id="ik" style="width:auto"><option value="country">کشور</option><option value="unit">یگان</option><option value="model">مدل ویژه</option></select><span id="iv" class="grow"></span><button class="btn-g" id="iadd">+ افزودن</button></div></div>
@@ -204,6 +229,19 @@ async function userSheet(uid) {
     ${r.gifts.length ? `<div class="sub" style="margin-top:8px">🎁 کدهای استفاده‌شده: ${r.gifts.map(g => `<span class="chip">${esc(g.code)}</span>`).join(' ')}</div>` : ''}</div>`);
   const pick = () => { const k = $('#ik').value; $('#iv').innerHTML = k === 'model' ? '<input id="ival" class="ltr" placeholder="شناسه مدل مثلاً golden_tank">' : `<select id="ival">${k === 'country' ? opts(CAT.countries, c => `<option value="${c.id}">${c.flag} ${esc(c.name)} (${c.id})</option>`) : opts(CAT.units, c => `<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`)}</select>`; };
   pick(); $('#ik').onchange = pick;
+  const paint = () => { $('#pv').innerHTML = nm(u.display_name, st); document.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === st.c)); document.querySelectorAll('[data-b]').forEach(b => b.classList.toggle('btn-p', b.dataset.b === st.b)); };
+  $('#fx').value = st.e; paint();
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { st.c = b.dataset.c; paint(); });
+  $('#cc').oninput = e => { st.c = e.target.value; paint(); };
+  $('#fx').onchange = e => { st.e = e.target.value; paint(); };
+  $('#vf').onclick = () => { st.v = st.v ? 0 : 1; $('#vf').classList.toggle('on', !!st.v); paint(); };
+  $('#tt').oninput = e => { st.t = e.target.value.trim(); paint(); };
+  document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { st.b = b.dataset.b; paint(); });
+  $('#ssave').onclick = () => call('style', { color: st.c, effect: st.e, verified: !!st.v, title: st.t, badge: st.b }, 'ظاهر ذخیره شد');
+  $('#sclr').onclick = () => call('style', {}, 'ظاهر به حالت عادی برگشت');
+  document.querySelectorAll('[data-mu]').forEach(b => b.onclick = () => call('mute', { hours: +b.dataset.mu }, +b.dataset.mu ? 'بازیکن ساکت شد' : 'سکوت برداشته شد'));
+  $('#msend').onclick = () => { const t = $('#msg').value.trim(); call('message', { text: t }, t ? 'پیام ارسال شد' : 'پیام لغو شد'); };
+  $('#nsave').onclick = () => call('note', { text: $('#nt').value }, 'ذخیره شد');
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('#cd').value = b.dataset.q; });
   $('#cgo').onclick = () => { const d = parseInt($('#cd').value, 10); if (!d) return toast('مقدار را وارد کنید', 'bad'); call('coins', { delta: d, note: $('#cn').value }, 'سکه تغییر کرد'); };
   $('#iadd').onclick = () => { const v = $('#ival').value.trim(); if (v) call('items', { add: [{ kind: $('#ik').value, id: v }] }, 'آیتم اضافه شد'); };
@@ -294,7 +332,7 @@ V.server = async () => {
 };
 
 /* ---------- گزارش ---------- */
-const LBL = { login: '🔑 ورود', login_failed: '🚫 ورود ناموفق', coins: '🪙 تغییر سکه', items: '🎖️ آیتم', ban: '⛔ مسدود', unban: '✅ رفع مسدودی', rename: '✏️ تغییر نام', password: '🔑 رمز', logout: '📴 خروج دستگاه‌ها', reset_stats: '♻️ صفر کردن آمار', bulk_coins: '🎉 هدیهٔ همگانی', gift_create: '🎁 ساخت کد', gift_update: '✏️ ویرایش کد', gift_delete: '🗑️ حذف کد', settings: '🛠️ تنظیمات' };
+const LBL = { style: '🎨 ظاهر اسم', mute: '🔇 سکوت چت', unmute: '🔊 رفع سکوت', message: '📩 پیام خصوصی', note: '📝 یادداشت', login: '🔑 ورود', login_failed: '🚫 ورود ناموفق', coins: '🪙 تغییر سکه', items: '🎖️ آیتم', ban: '⛔ مسدود', unban: '✅ رفع مسدودی', rename: '✏️ تغییر نام', password: '🔑 رمز', logout: '📴 خروج دستگاه‌ها', reset_stats: '♻️ صفر کردن آمار', bulk_coins: '🎉 هدیهٔ همگانی', gift_create: '🎁 ساخت کد', gift_update: '✏️ ویرایش کد', gift_delete: '🗑️ حذف کد', settings: '🛠️ تنظیمات' };
 V.log = async () => {
   const r = await api('GET', '/log');
   $('#main').innerHTML = head('گزارش ادمین', 'ثبت همهٔ کارهای مدیریتی (۱۰۰ مورد آخر)', `<button onclick="go('log')">🔄</button>`) + `<div class="card"><div class="list">${r.log.map(l => `<div class="it"><div class="grow"><b>${LBL[l.action] || esc(l.action)}</b> <span class="sub" style="display:inline">${esc(l.target)}</span><span class="sub ltr" style="direction:ltr;text-align:right;word-break:break-all">${esc(l.detail === '{}' || l.detail === '""' ? '' : l.detail)}</span></div><span class="sub">${fdate(l.at)}<br><span class="ltr">${esc(l.ip)}</span></span></div>`).join('') || '<div class="sub">خالی</div>'}</div></div>`;

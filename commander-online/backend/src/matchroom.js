@@ -1,5 +1,6 @@
 // اتاق بازی آنلاین: انتخاب کشور (۶۰ ثانیه) → ساخت جهان → قوانین → بازی (نوبت ۳ دقیقه، کل ۳۰ دقیقه)
 // سرور مرجع زمان، نوبت، یکتایی کشورها، امتیاز و پاداش است. وضعیت بازی (snapshot) فقط بین بازیکنان رله می‌شود.
+import { mutedUntil } from './style.js';
 import { CFG, COUNTRY_MAP, COUNTRY_LIST } from './catalog.js';
 import { CITIES } from './gamedata.js';
 import { unlockedCountries } from './api.js';
@@ -129,6 +130,7 @@ export class MatchRoom {
         p.chatTimes = (p.chatTimes || []).filter(x => t - x < 1e4);
         if (p.chatTimes.length >= 12 || (p.chatTimes.length && t - p.chatTimes[p.chatTimes.length - 1] < 500)) return;
         p.chatTimes.push(t);
+        if (await mutedUntil(this.env.DB, acc)) { ws.send(JSON.stringify({ type: 'muted' })); return; }
         const msg = { type: 'chat', id: `${t}-${Math.random().toString(36).slice(2, 8)}`, uid: uidOf(acc), name: p.name, country: p.country, side: p.side, text, ts: t };
         S.chat = (S.chat || []).concat(msg).slice(-50);
         await this.save();

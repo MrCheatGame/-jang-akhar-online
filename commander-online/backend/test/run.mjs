@@ -302,4 +302,19 @@ await t('ادمین: هدیهٔ سکه به همه، حالت تعمیر، اع�
   assert.equal((await adm('GET', '/matches')).status, 200);
 });
 
+await t('ادمین: ظاهر اسم، تیک، سکوت، پیام خصوصی و یادداشت', async () => {
+  const P = await regA('StyleUser', 'style_user'), uid = (await me(P)).uid;
+  assert.equal((await adm('POST', `/users/${uid}/style`, { color: 'red;x' })).status, 400);
+  assert.equal((await adm('POST', `/users/${uid}/style`, { color: '#FF0000', effect: 'glow', verified: true, title: 'قهرمان', badge: '👑' })).status, 200);
+  assert.deepEqual((await call('GET', '/api/styles', { token: P })).json.styles[uid], { c: '#ff0000', e: 'glow', v: 1, t: 'قهرمان', b: '👑' });
+  assert.equal((await adm('GET', '/users?filter=verified')).json.users[0].uid, uid);
+  await adm('POST', `/users/${uid}/message`, { text: 'سلام' });
+  const n = (await call('POST', '/api/heartbeat', { token: P })).json.notice; assert.equal(n.text, 'سلام');
+  await call('POST', '/api/notice/ack', { token: P, body: { id: n.id } });
+  assert.equal((await call('POST', '/api/heartbeat', { token: P })).json.notice, null);
+  await adm('POST', `/users/${uid}/mute`, { hours: 1 }); await adm('POST', `/users/${uid}/note`, { text: 'n' });
+  const d = (await adm('GET', `/users/${uid}`)).json; assert.ok(d.flags.muted_until > Date.now()); assert.equal(d.flags.note, 'n'); assert.equal(d.flags.style.v, 1);
+  const { mutedUntil } = await import('../src/style.js'); assert.ok(await mutedUntil(env.DB, uid - 10000000));
+  await adm('POST', `/users/${uid}/style`, {}); assert.equal((await call('GET', '/api/styles', { token: P })).json.styles[uid], undefined);
+});
 console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);

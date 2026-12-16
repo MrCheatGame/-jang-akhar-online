@@ -153,3 +153,15 @@
 @keyframes giftFloat{50%{transform:translateY(-8px) rotate(-4deg)}}
 @keyframes giftTw{50%{transform:scale(1.6);opacity:.2}}
 @keyframes giftRain{to{transform:translateY(110vh) rotate(360deg)}}
+/* ظاهر اسم */
+.nm-tick{width:1.05em;height:1.05em;vertical-align:-.18em;margin-inline-start:4px;flex:none}
+.nm-title{display:inline-block;font-size:10px;font-weight:700;margin-inline-start:6px;padding:0 7px;border-radius:99px;background:rgba(167,139,250,.18);border:1px solid rgba(167,139,250,.45);color:#c4b5fd;vertical-align:middle;-webkit-text-fill-color:#c4b5fd}
+.nm-glow{text-shadow:0 0 8px currentColor}
+.nm-rainbow,.nm-gold,.nm-fire{background-size:200% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:nmMove 3s linear infinite}
+.nm-rainbow{background-image:linear-gradient(90deg,#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f87171)}
+.nm-gold{background-image:linear-gradient(90deg,#b45309,#fde68a,#f59e0b,#fff7d6,#b45309)}
+.nm-fire{background-image:linear-gradient(90deg,#ef4444,#f97316,#facc15,#f97316,#ef4444)}
+@keyframes nmMove{to{background-position:-200% center}}
+.nm-notice{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(2,6,14,.75);direction:rtl;font-family:Tahoma,system-ui,sans-serif}.nm-notice>div{width:min(100%,360px);padding:18px;border-radius:18px;background:#111b2e;border:1px solid rgba(251,191,36,.5);color:#e8eef8;line-height:1.8}.nm-notice p{white-space:pre-wrap;word-break:break-word}.nm-notice button{width:100%;padding:11px;border:0;border-radius:12px;background:#f59e0b;color:#1b1203;font-weight:800;font-family:inherit}
+#onl .pname .nm-title{display:none}
+.nm-notice>div{box-sizing:border-box}

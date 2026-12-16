@@ -6881,6 +6881,18 @@ body.turn-busy #endTurnBtn{opacity:.75;pointer-events:none}
 @keyframes giftFloat{50%{transform:translateY(-8px) rotate(-4deg)}}
 @keyframes giftTw{50%{transform:scale(1.6);opacity:.2}}
 @keyframes giftRain{to{transform:translateY(110vh) rotate(360deg)}}
+/* ظاهر اسم */
+.nm-tick{width:1.05em;height:1.05em;vertical-align:-.18em;margin-inline-start:4px;flex:none}
+.nm-title{display:inline-block;font-size:10px;font-weight:700;margin-inline-start:6px;padding:0 7px;border-radius:99px;background:rgba(167,139,250,.18);border:1px solid rgba(167,139,250,.45);color:#c4b5fd;vertical-align:middle;-webkit-text-fill-color:#c4b5fd}
+.nm-glow{text-shadow:0 0 8px currentColor}
+.nm-rainbow,.nm-gold,.nm-fire{background-size:200% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:nmMove 3s linear infinite}
+.nm-rainbow{background-image:linear-gradient(90deg,#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f87171)}
+.nm-gold{background-image:linear-gradient(90deg,#b45309,#fde68a,#f59e0b,#fff7d6,#b45309)}
+.nm-fire{background-image:linear-gradient(90deg,#ef4444,#f97316,#facc15,#f97316,#ef4444)}
+@keyframes nmMove{to{background-position:-200% center}}
+.nm-notice{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(2,6,14,.75);direction:rtl;font-family:Tahoma,system-ui,sans-serif}.nm-notice>div{width:min(100%,360px);padding:18px;border-radius:18px;background:#111b2e;border:1px solid rgba(251,191,36,.5);color:#e8eef8;line-height:1.8}.nm-notice p{white-space:pre-wrap;word-break:break-word}.nm-notice button{width:100%;padding:11px;border:0;border-radius:12px;background:#f59e0b;color:#1b1203;font-weight:800;font-family:inherit}
+#onl .pname .nm-title{display:none}
+.nm-notice>div{box-sizing:border-box}
 
 </style>
 </head>
@@ -105873,7 +105885,7 @@ async function draw() {
 const header = (title, right = '') => `<div class="head"><button class="back" data-a="back">→</button><h2>${title}</h2><span style="margin-right:auto">${right}</span></div>`;
 const topbar = () => `<div class="top">
   <button class="burger" data-a="drawer">☰${S.notif && (S.notif.friend_requests || S.notif.alliance_invites?.length) ? '<span class="dot"></span>' : ''}</button>
-  <div class="pname">${esc(S.me.display_name)}<small>UID ${S.me.uid}</small></div>
+  <div class="pname">${nm(S.me.uid, S.me.display_name)}<small>UID ${S.me.uid}</small></div>
   <div class="coin" id="coinBox" data-a="shopCoins"><i>●</i><span id="coinVal">${fa(S.me.coins)}</span><i class="plus">+</i></div></div>`;
 const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div class="drawer"><h4>☰ منو</h4>
   <button class="mi" data-a="nav" data-to="account"><span class="ic">👤</span>حساب کاربری</button>
@@ -105886,6 +105898,27 @@ const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div
   <button class="mi" data-a="logout" style="color:#fca5a5"><span class="ic">🚪</span>خروج از حساب</button>
   <button class="mi" data-a="exit"><span class="ic">⬅️</span>بازگشت به انتخاب حالت</button></div>`;
 function setCoins(n, bump) { if (!S.me) return; S.me.coins = n; const v = document.getElementById('coinVal'); if (v) v.textContent = fa(n); if (bump) { const b = document.getElementById('coinBox'); if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } } }
+/* ---------- ظاهر اسم‌ها (تنظیم‌شده از پنل ادمین) ---------- */
+let STYLES = {};
+const TICK = '<svg class="nm-tick" viewBox="0 0 24 24" aria-label="تأیید شده"><circle cx="12" cy="12" r="11" fill="#1d9bf0"/><path d="M6.5 12.5l3.7 3.6 7.3-7.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function nm(uid, name) {
+  const s = STYLES[uid]; if (!s) return esc(name);
+  const color = /^#[0-9a-f]{6}$/.test(s.c) ? s.c : '';
+  return `${s.b ? esc(s.b) + ' ' : ''}<span class="nm ${s.e ? 'nm-' + esc(s.e) : ''}" style="${color ? 'color:' + color : ''}">${esc(name)}</span>${s.v ? TICK : ''}${s.t ? `<span class="nm-title">${esc(s.t)}</span>` : ''}`;
+}
+let noticeOpen = false;
+function showNotice(n) {
+  if (!n || noticeOpen) return; noticeOpen = true;
+  const d = document.createElement('div'); d.className = 'nm-notice';
+  d.innerHTML = `<div><b>📩 پیام مدیریت</b><p>${esc(n.text)}</p><button>متوجه شدم</button></div>`;
+  d.querySelector('button').onclick = () => { d.remove(); noticeOpen = false; api('POST', '/api/notice/ack', { id: n.id }).catch(() => {}); };
+  document.body.appendChild(d);
+}
+async function syncMe() {
+  const [hb, st] = await Promise.all([api('POST', '/api/heartbeat'), api('GET', '/api/styles').catch(() => null)]);
+  if (st) STYLES = st.styles || {};
+  setCoins(hb.coins); showNotice(hb.notice);
+}
 async function refreshMe() { S.me = await api('GET', '/api/me'); applyServerSettings(); setCoins(S.me.coins); return S.me; }
 function logoutLocal() { S.token = ''; S.me = null; LS.del('cmdr_token'); clearTimers(); leaveMatchUi(); V.auth(); }
 
@@ -105938,14 +105971,14 @@ V.home = async function () {
       <button class="mode team" data-a="playTeam"><div class="e">🛡️</div><b>نبرد تیمی</b><div class="sub">چهار به چهار</div><span class="rw">🏆 ${fa(S.cat.cfg.reward.team)} سکه برای هر نفر</span></button></div></div>
     <div class="card"><h3>🔍 جستجوی بازیکن</h3><div class="row"><input class="inp rtl grow" id="fSearch" placeholder="نام نمایشی یا UID"><button class="btn sm" data-a="search">جستجو</button></div><div id="sRes" style="margin-top:8px"></div></div>
     <div class="card"><h3>👥 دوستان<small>${fa(fr.friends.filter(f => f.online).length)} آنلاین</small></h3>
-      ${fr.incoming.map(f => `<div class="item"><span class="grow">📨 درخواست از <b>${esc(f.display_name)}</b></span><button class="btn grn sm" data-a="frAccept" data-uid="${f.uid}">قبول</button><button class="btn sec sm" data-a="frDecline" data-uid="${f.uid}">رد</button></div>`).join('')}
-      ${fr.friends.length ? fr.friends.map(f => `<div class="item">${dot(f.online)}<span class="grow">${esc(f.display_name)}<div class="sub">${f.online ? 'آنلاین' : 'آفلاین'}</div></span><button class="btn sec sm" data-a="frRemove" data-uid="${f.uid}">حذف</button></div>`).join('') : '<div class="sub">هنوز دوستی ندارید؛ از بخش جستجو درخواست دوستی بفرستید.</div>'}
+      ${fr.incoming.map(f => `<div class="item"><span class="grow">📨 درخواست از <b>${nm(f.uid, f.display_name)}</b></span><button class="btn grn sm" data-a="frAccept" data-uid="${f.uid}">قبول</button><button class="btn sec sm" data-a="frDecline" data-uid="${f.uid}">رد</button></div>`).join('')}
+      ${fr.friends.length ? fr.friends.map(f => `<div class="item">${dot(f.online)}<span class="grow">${nm(f.uid, f.display_name)}<div class="sub">${f.online ? 'آنلاین' : 'آفلاین'}</div></span><button class="btn sec sm" data-a="frRemove" data-uid="${f.uid}">حذف</button></div>`).join('') : '<div class="sub">هنوز دوستی ندارید؛ از بخش جستجو درخواست دوستی بفرستید.</div>'}
       ${fr.outgoing.length ? `<div class="sub" style="margin-top:8px">در انتظار پذیرش: ${fr.outgoing.map(f => esc(f.display_name)).join('، ')}</div>` : ''}</div>
     <div class="card"><h3>🏰 اتحاد</h3>${al.alliance ? `<div class="row"><div class="grow"><b>${esc(al.alliance.name)}</b> <span class="badge b-gold">${esc(al.alliance.tag)}</span><div class="sub">${fa(al.alliance.members.length)} عضو · نقش شما: ${roleFa(al.alliance.my_role)}</div></div><button class="btn sm" data-a="allianceOpen">ورود</button></div>` :
       `<div class="sub" style="margin-bottom:10px">با پرداخت ${fa(al.cost)} سکه اتحاد بسازید یا به اتحادی بپیوندید.</div><div class="row"><button class="btn grow" data-a="allianceOpen">ساخت / پیوستن به اتحاد</button></div>`}</div>
     </div>${drawerHtml()}</div>`);
   const si = document.getElementById('fSearch'); si && si.addEventListener('keydown', e => e.key === 'Enter' && A.search());
-  every(15000, async () => { try { const n = await api('GET', '/api/notifications'); const had = JSON.stringify(S.notif); S.notif = n; n.lobby_invites.forEach(i => offerLobby(i)); if (JSON.stringify(n) !== had && (n.friend_requests || 0) !== 0) {/* نشانگر */} const c = await api('POST', '/api/heartbeat'); setCoins(c.coins); } catch {} });
+  every(15000, async () => { try { const n = await api('GET', '/api/notifications'); const had = JSON.stringify(S.notif); S.notif = n; n.lobby_invites.forEach(i => offerLobby(i)); if (JSON.stringify(n) !== had && (n.friend_requests || 0) !== 0) {/* نشانگر */} await syncMe(); } catch {} });
   S.notif.lobby_invites.forEach(i => offerLobby(i));
 };
 const roleFa = r => ({ leader: 'رهبر', officer: 'افسر', member: 'عضو' }[r] || r);
@@ -105961,7 +105994,7 @@ function offerLobby(i) {
 V.account = async function () {
   await refreshMe(); const st = S.me.stats, wr = st.games ? Math.round(st.wins * 100 / st.games) : 0;
   setScr(`<div class="scr">${header('👤 حساب کاربری')}<div class="scroll">
-    <div class="hero"><div class="fl">🎖️</div><div class="ttl" style="font-size:24px;margin-top:6px">${esc(S.me.display_name)}</div><div class="sub">نام کاربری: ${esc(S.me.username)}</div></div>
+    <div class="hero"><div class="fl">🎖️</div><div class="ttl" style="font-size:24px;margin-top:6px">${nm(S.me.uid, S.me.display_name)}</div><div class="sub">نام کاربری: ${esc(S.me.username)}</div></div>
     <div class="card"><div class="sub" style="margin-bottom:6px">شناسهٔ عددی (UID)</div><div class="uidbox"><span id="uidTxt">${S.me.uid}</span><button class="btn sm sec" data-a="copyUid">📋 کپی</button></div></div>
     <div class="statg"><div class="stat"><span class="sub">موجودی سکه</span><b style="color:#fde68a">🪙 ${fa(S.me.coins)}</b></div><div class="stat"><span class="sub">بازی‌ها</span><b>${fa(st.games)}</b></div>
       <div class="stat"><span class="sub">تعداد برد</span><b style="color:#4ade80">${fa(st.wins)}</b></div><div class="stat"><span class="sub">تعداد باخت</span><b style="color:#f87171">${fa(st.losses)}</b></div></div>
@@ -106082,14 +106115,14 @@ V.alliance = async function (arg) {
   S.chatLast = 0;
   setScr(`<div class="scr">${header(`🏰 ${esc(al.name)}`, `<span class="badge b-gold">${esc(al.tag)}</span>`)}<div class="scroll">
     ${al.description ? `<div class="card sub" style="font-size:13px">${esc(al.description)}</div>` : ''}
-    ${reqs.length ? `<div class="card"><h3>📥 درخواست عضویت</h3>${reqs.map(x => `<div class="item"><span class="grow">${esc(x.display_name)}</span><button class="btn grn sm" data-a="alResp" data-u="${x.uid}" data-ok="1">قبول</button><button class="btn sec sm" data-a="alResp" data-u="${x.uid}" data-ok="0">رد</button></div>`).join('')}</div>` : ''}
-    <div class="card"><h3>👥 اعضا<small>${fa(al.members.length)} / ${fa(al.capacity)}</small></h3>${al.members.map(m => `<div class="item"><span class="dot ${m.online ? 'on' : ''}"></span><span class="grow">${esc(m.display_name)} <span class="badge ${m.role === 'leader' ? 'b-gold' : m.role === 'officer' ? 'b-own' : 'b-lock'}">${roleFa(m.role)}</span><div class="sub">${fa(m.wins)} برد</div></span>
+    ${reqs.length ? `<div class="card"><h3>📥 درخواست عضویت</h3>${reqs.map(x => `<div class="item"><span class="grow">${nm(x.uid, x.display_name)}</span><button class="btn grn sm" data-a="alResp" data-u="${x.uid}" data-ok="1">قبول</button><button class="btn sec sm" data-a="alResp" data-u="${x.uid}" data-ok="0">رد</button></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>👥 اعضا<small>${fa(al.members.length)} / ${fa(al.capacity)}</small></h3>${al.members.map(m => `<div class="item"><span class="dot ${m.online ? 'on' : ''}"></span><span class="grow">${nm(m.uid, m.display_name)} <span class="badge ${m.role === 'leader' ? 'b-gold' : m.role === 'officer' ? 'b-own' : 'b-lock'}">${roleFa(m.role)}</span><div class="sub">${fa(m.wins)} برد</div></span>
       ${al.my_role === 'leader' && m.role !== 'leader' ? `<button class="btn sm sec" data-a="alRole" data-u="${m.uid}" data-r="${m.role === 'officer' ? 'member' : 'officer'}">${m.role === 'officer' ? 'عزل' : 'ارتقا'}</button><button class="btn sm sec" data-a="alRole" data-u="${m.uid}" data-r="leader">رهبری</button>` : ''}
       ${mg && m.role !== 'leader' && !(m.role === 'officer' && al.my_role !== 'leader') ? `<button class="btn sm red" data-a="alKick" data-u="${m.uid}">اخراج</button>` : ''}</div>`).join('')}</div>
     ${mg ? `<div class="card"><h3>📨 دعوت بازیکن</h3><div class="row"><input class="inp rtl grow" id="aInv" placeholder="UID بازیکن"><button class="btn sm" data-a="alInvite">دعوت</button></div></div>` : ''}
     <div class="card"><h3>💬 چت اتحاد</h3><div class="chat" id="aChat"></div><div class="row"><input class="inp rtl grow" id="aMsg" maxlength="300" placeholder="پیام…"><button class="btn sm" data-a="alSend">ارسال</button></div></div>
     <button class="btn red wide" data-a="alLeave">${al.my_role === 'leader' && al.members.length === 1 ? 'انحلال اتحاد' : 'خروج از اتحاد'}</button></div></div>`);
-  const pull = async () => { const m = (await api('GET', `/api/alliances/${al.id}/messages?after=${S.chatLast}`)).messages; const box = document.getElementById('aChat'); if (!box) return; m.forEach(x => { S.chatLast = Math.max(S.chatLast, x.id); const d = document.createElement('div'); d.className = 'msg'; d.innerHTML = `<b>${esc(x.display_name)}</b>${esc(x.text)}`; box.appendChild(d); }); if (m.length) box.scrollTop = box.scrollHeight; };
+  const pull = async () => { const m = (await api('GET', `/api/alliances/${al.id}/messages?after=${S.chatLast}`)).messages; const box = document.getElementById('aChat'); if (!box) return; m.forEach(x => { S.chatLast = Math.max(S.chatLast, x.id); const d = document.createElement('div'); d.className = 'msg'; d.innerHTML = `<b>${nm(x.uid, x.display_name)}</b>${esc(x.text)}`; box.appendChild(d); }); if (m.length) box.scrollTop = box.scrollHeight; };
   await pull().catch(() => {}); every(4000, () => pull().catch(() => {}));
 };
 
@@ -106146,7 +106179,7 @@ const A = {
     const r = await api('POST', '/api/iap/verify', { sku: d.sku, purchaseToken: res.purchaseToken }); S.me = r.profile; setCoins(S.me.coins, true); await V.shop({ tab: 'coins' }); successFx('سکه‌ها واریز شد', `${fa(r.coins || 0)} سکه به حساب شما اضافه شد`);
   },
   // جستجو و دوستان
-  async search() { const q = document.getElementById('fSearch').value.trim(); if (q.length < 2) return toast('حداقل ۲ حرف وارد کنید'); const r = await api('GET', '/api/players/search?q=' + encodeURIComponent(q)); document.getElementById('sRes').innerHTML = r.players.length ? r.players.map(p => `<div class="item"><span class="dot ${p.online ? 'on' : ''}"></span><span class="grow">${esc(p.display_name)}<div class="sub">UID ${p.uid}</div></span>${p.relation === 'accepted' ? '<span class="badge b-own">دوست</span>' : p.relation === 'pending' ? '<span class="badge b-lock">در انتظار</span>' : `<button class="btn sm" data-a="frAdd" data-uid="${p.uid}">➕ درخواست دوستی</button>`}</div>`).join('') : '<div class="sub">بازیکنی پیدا نشد.</div>'; },
+  async search() { const q = document.getElementById('fSearch').value.trim(); if (q.length < 2) return toast('حداقل ۲ حرف وارد کنید'); const r = await api('GET', '/api/players/search?q=' + encodeURIComponent(q)); document.getElementById('sRes').innerHTML = r.players.length ? r.players.map(p => `<div class="item"><span class="dot ${p.online ? 'on' : ''}"></span><span class="grow">${nm(p.uid, p.display_name)}<div class="sub">UID ${p.uid}</div></span>${p.relation === 'accepted' ? '<span class="badge b-own">دوست</span>' : p.relation === 'pending' ? '<span class="badge b-lock">در انتظار</span>' : `<button class="btn sm" data-a="frAdd" data-uid="${p.uid}">➕ درخواست دوستی</button>`}</div>`).join('') : '<div class="sub">بازیکنی پیدا نشد.</div>'; },
   async frAdd(d, el) { const r = await api('POST', '/api/friends/request', { uid: +d.uid }); el.outerHTML = `<span class="badge b-lock">${r.accepted ? 'دوست شدید' : 'ارسال شد'}</span>`; if (r.accepted) V.home(); },
   async frAccept(d) { await api('POST', '/api/friends/respond', { uid: +d.uid, accept: true }); V.home(); }, async frDecline(d) { await api('POST', '/api/friends/respond', { uid: +d.uid, accept: false }); V.home(); },
   async frRemove(d) { if (!confirm('این دوست حذف شود؟')) return; await api('DELETE', '/api/friends/' + d.uid); V.home(); },
@@ -106173,12 +106206,12 @@ V.lobby = async function ({ id }) {
   const draw2 = () => {
     if (!L) return setScr(`<div class="scr">${header('🛡️ لابی')}<div class="center"><div class="radar"><i></i><i></i><i></i><div class="ctr">🛡️</div></div><div>در حال اتصال به لابی…</div></div></div>`);
     const lead = L.leader === myUid, search = L.status === 'searching', slots = [];
-    for (let i = 0; i < L.size; i++) { const m = L.members[i]; slots.push(m ? `<div class="slot f"><span style="font-size:26px">🪖</span>${esc(m.name)}${m.uid === L.leader ? '<span class="badge b-gold">سرپرست</span>' : lead ? `<button class="btn sm red" data-a="lbKick" data-u="${m.uid}">اخراج</button>` : ''}</div>` : `<div class="slot"><span style="font-size:26px;opacity:.5">➕</span><span class="sub">خالی</span></div>`); }
+    for (let i = 0; i < L.size; i++) { const m = L.members[i]; slots.push(m ? `<div class="slot f"><span style="font-size:26px">🪖</span>${nm(m.uid, m.name)}${m.uid === L.leader ? '<span class="badge b-gold">سرپرست</span>' : lead ? `<button class="btn sm red" data-a="lbKick" data-u="${m.uid}">اخراج</button>` : ''}</div>` : `<div class="slot"><span style="font-size:26px;opacity:.5">➕</span><span class="sub">خالی</span></div>`); }
     const need = (L.size * 2) - L.members.length;
     setScr(`<div class="scr">${header('🛡️ لابی نبرد تیمی', `<span class="badge b-gold">🏆 ${fa(S.cat.cfg.reward.team)} سکه</span>`)}<div class="scroll">
       ${search ? `<div class="card" style="text-align:center"><div class="radar" style="margin:0 auto;width:140px;height:140px"><i></i><i></i><i></i><div class="sweep"></div><div class="ctr" style="font-size:38px">⚔️</div></div><div class="ttl" style="margin-top:10px">در حال جستجوی ${fa(need)} بازیکن دیگر…</div><div class="sub">${L.members.length === L.size ? 'برای تیم مقابل' : 'برای تکمیل تیم شما و تیم مقابل'}</div>${lead ? '<button class="btn sec" style="margin-top:12px" data-a="lbCancel">لغو جستجو</button>' : ''}</div>` : ''}
       <div class="card"><h3>👥 تیم شما<small>${fa(L.members.length)} / ${fa(L.size)}</small></h3><div class="slots">${slots.join('')}</div></div>
-      ${lead && !search ? `<div class="card"><h3>📨 دعوت دوستان</h3>${fr.friends.length ? fr.friends.map(f => `<div class="item"><span class="dot ${f.online ? 'on' : ''}"></span><span class="grow">${esc(f.display_name)}</span>${L.members.some(m => m.uid === f.uid) ? '<span class="badge b-own">در لابی</span>' : `<button class="btn sm" data-a="lbInvite" data-u="${f.uid}" ${f.online ? '' : 'disabled'}>دعوت</button>`}</div>`).join('') : '<div class="sub">دوستی ندارید.</div>'}
+      ${lead && !search ? `<div class="card"><h3>📨 دعوت دوستان</h3>${fr.friends.length ? fr.friends.map(f => `<div class="item"><span class="dot ${f.online ? 'on' : ''}"></span><span class="grow">${nm(f.uid, f.display_name)}</span>${L.members.some(m => m.uid === f.uid) ? '<span class="badge b-own">در لابی</span>' : `<button class="btn sm" data-a="lbInvite" data-u="${f.uid}" ${f.online ? '' : 'disabled'}>دعوت</button>`}</div>`).join('') : '<div class="sub">دوستی ندارید.</div>'}
         ${S.alliance && S.alliance.alliance ? '<button class="btn sec wide" style="margin-top:10px" data-a="lbInviteAl">📣 ارسال دعوت در اتحاد</button>' : ''}</div>
       <button class="btn grn wide" data-a="lbStart">${L.members.length < L.size ? `شروع (جستجوی ${fa(need)} نفر دیگر)` : 'شروع بازی'}</button>` : ''}
       ${!lead && !search ? '<div class="sub" style="text-align:center">منتظر شروع توسط سرپرست…</div>' : ''}</div></div>`);
@@ -106208,13 +106241,13 @@ function startDuelQueue() {
     <div class="ttl">در حال جستجوی حریف در سرور…</div><div class="sub">دوئل تک‌به‌تک · جایزهٔ برد ${fa(S.cat.cfg.reward.duel)} سکه</div><div class="timer" id="qT">00:00</div><button class="btn sec" data-a="qCancel">لغو جستجو</button></div></div>`);
   every(500, () => { const el = document.getElementById('qT'); if (el) { const s = Math.floor((Date.now() - t0) / 1000); el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); } });
   const ws = new WebSocket(wsUrl('/api/mm/ws')); S.qWs = ws;
-  ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'matched') { done = true; matchFound(m.opponent.name, () => connectMatch(m.matchId, 'duel')); } else if (m.type === 'error') { toast('خطا در یافتن حریف', 'bad'); home(); } };
+  ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.type === 'matched') { done = true; matchFound(m.opponent.name, () => connectMatch(m.matchId, 'duel'), m.opponent.uid); } else if (m.type === 'error') { toast('خطا در یافتن حریف', 'bad'); home(); } };
   ws.onclose = () => { if (!done && S.qWs === ws) { toast('ارتباط با سرور قطع شد', 'bad'); home(); } };
   A.qCancel = () => { done = true; try { ws.send(JSON.stringify({ type: 'cancel' })); ws.close(); } catch {} home(); };
 }
-function matchFound(opp, next) {
+function matchFound(opp, next, oppUid) {
   clearTimers();
-  setScr(`<div class="scr"><div class="center"><div class="ttl" style="font-size:26px">⚔️ حریف پیدا شد!</div><div class="vs"><div class="p">${esc(S.me.display_name)}</div><div class="x">VS</div><div class="p">${esc(opp)}</div></div><div class="sub">آماده‌سازی نبرد…</div></div></div>`);
+  setScr(`<div class="scr"><div class="center"><div class="ttl" style="font-size:26px">⚔️ حریف پیدا شد!</div><div class="vs"><div class="p">${nm(S.me.uid, S.me.display_name)}</div><div class="x">VS</div><div class="p">${nm(oppUid, opp)}</div></div><div class="sub">آماده‌سازی نبرد…</div></div></div>`);
   setTimeout(next, 2600);
 }
 
@@ -106251,6 +106284,7 @@ function onMatchMsg(m) {
     case 'snap_begin': M.snap = { ver: m.ver, total: m.total, parts: [] }; break;
     case 'snap_chunk': if (M.snap && M.snap.ver === m.ver) { M.snap.parts[m.i] = m.data; if (M.snap.parts.filter(Boolean).length === M.snap.total) { const s = M.snap; M.snap = null; applySnapshot(s).then(() => { M.haveVer = s.ver; if (M.myTurn === 'waiting') beginMyTurn(); }).catch(e => { console.error('[onl] snapshot', e); toast('خطا در دریافت وضعیت بازی', 'bad'); }); } } break;
     case 'chat': chatAdd(m); break;
+    case 'muted': toast('🔇 چت شما توسط مدیریت موقتاً بسته شده است', 'bad'); break;
     case 'result': M.finished = true; showResult(m); break;
   }
 }
@@ -106278,7 +106312,7 @@ function renderPick() {
   const v = M.v; if (!v || v.phase !== 'pick') return; const q = (document.getElementById('cQ') || {}).value || ''; const me = v.players.find(p => p.uid === M.myUid); const mine = me && me.country;
   const un = new Set(v.unlocked), takenBy = c => v.taken[c];
   const list = S.cat.countries.filter(c => !q || c.name.includes(q) || c.id.toLowerCase().includes(q.toLowerCase()));
-  const teams = [0, 1].map(s => `<div class="sub" style="flex:1"><b style="color:${s === me.side ? '#7dd3fc' : '#fca5a5'}">${s === me.side ? 'تیم شما' : 'تیم مقابل'}</b><br>${v.players.filter(p => p.side === s).map(p => `${esc(p.name)} ${p.country ? S.cat.countries.find(c => c.id === p.country).flag : '⏳'}`).join('<br>')}</div>`).join('');
+  const teams = [0, 1].map(s => `<div class="sub" style="flex:1"><b style="color:${s === me.side ? '#7dd3fc' : '#fca5a5'}">${s === me.side ? 'تیم شما' : 'تیم مقابل'}</b><br>${v.players.filter(p => p.side === s).map(p => `${nm(p.uid, p.name)} ${p.country ? S.cat.countries.find(c => c.id === p.country).flag : '⏳'}`).join('<br>')}</div>`).join('');
   setScr(`<div class="scr"><div class="head"><h2 style="font-size:16px">🌍 انتخاب کشور</h2><span style="margin-right:auto" class="timer" id="mTimer" style="font-size:22px">01:00</span></div><div class="scroll">
     <div class="card" style="display:flex;gap:10px">${teams}</div>
     <div class="sub" style="margin-bottom:8px">${mine ? `✅ کشور شما: <b>${S.cat.countries.find(c => c.id === mine).flag} ${esc(S.cat.countries.find(c => c.id === mine).name)}</b> — منتظر بقیه بازیکنان…` : 'کشور خود را انتخاب کنید. اگر تا پایان زمان انتخاب نکنید، یکی از کشورهای بازِ شما به‌صورت تصادفی انتخاب می‌شود.'}</div>
@@ -106361,7 +106395,7 @@ function chPlayers() {
   const rank = p => p.uid === M.myUid ? 1 : p.side !== me.side ? 0 : 2;
   el.innerHTML = [...M.v.players].sort((a, b) => rank(a) - rank(b)).map(p => {
     const c = chCountry(p.country), rel = p.uid === M.myUid ? 'me' : p.side === me.side ? 'al' : 'en', tag = rel === 'me' ? 'شما' : rel === 'al' ? '🛡️ هم‌تیمی' : '⚔️ حریف';
-    return `<div class="chp ${rel}"><span class="fl">${c ? c.flag : '🏳️'}</span><b>${esc(p.name)}</b><small>${c ? esc(c.name) : 'در حال انتخاب کشور…'}</small><em>${tag}</em><span class="dot ${p.connected || p.bot ? 'on' : ''}"></span></div>`;
+    return `<div class="chp ${rel}"><span class="fl">${c ? c.flag : '🏳️'}</span><b>${nm(p.uid, p.name)}</b><small>${c ? esc(c.name) : 'در حال انتخاب کشور…'}</small><em>${tag}</em><span class="dot ${p.connected || p.bot ? 'on' : ''}"></span></div>`;
   }).join('');
 }
 function chRender() {
@@ -106370,7 +106404,7 @@ function chRender() {
   const me = M.v && M.v.players.find(p => p.uid === M.myUid);
   l.innerHTML = CH.msgs.map(m => {
     const c = chCountry(m.country), mine = m.uid === M.myUid, ally = me && m.side === me.side;
-    return `<div class="chm ${mine ? 'me' : ally ? 'al' : 'en'}"><div class="chw"><span>${c ? c.flag : '🏳️'}</span><b>${esc(m.name)}</b><small>${c ? esc(c.name) : ''}</small></div><div>${esc(m.text)}</div></div>`;
+    return `<div class="chm ${mine ? 'me' : ally ? 'al' : 'en'}"><div class="chw"><span>${c ? c.flag : '🏳️'}</span><b>${nm(m.uid, m.name)}</b><small>${c ? esc(c.name) : ''}</small></div><div>${esc(m.text)}</div></div>`;
   }).join('');
   l.scrollTop = l.scrollHeight;
 }
@@ -106498,8 +106532,8 @@ function loadingScr(msg) {
 }
 async function bootAfterAuth(skipLoading) {
   if (!skipLoading) loadingScr('در حال ورود به حساب…');
-  await refreshMe(); S.cat = await api('GET', '/api/catalog'); ensureHud(); home();
-  every(40000, () => api('POST', '/api/heartbeat').then(c => setCoins(c.coins)).catch(() => {}));
+  await refreshMe(); S.cat = await api('GET', '/api/catalog'); await syncMe().catch(() => {}); ensureHud(); home();
+  every(40000, () => syncMe().catch(() => {}));
 }
 async function enter() {
   show();
