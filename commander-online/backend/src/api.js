@@ -4,6 +4,7 @@ import * as auth from './auth.js';
 import { credit, purchase } from './wallet.js';
 import { verifyMyket } from './iap.js';
 import { redeemGift } from './gift.js';
+import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
 
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
@@ -71,6 +72,9 @@ export async function route(req, env, url, ctx) {
   // ---------- عمومی ----------
   if (m === 'GET' && p === '/api/health') return J({ ok: true, t: now() });
   if (m === 'GET' && p === '/api/check') return J(await auth.checkAvailable(db, q.get('kind'), q.get('value') ?? ''));
+  if (p.startsWith('/api/admin/')) return adminRoute(req, env, url);
+  if (m === 'GET' && p === '/api/config') { const s = await getSettings(db); return J({ maintenance: s.maintenance, message: s.maintenance ? s.maintenance_message : '', announcement: s.announcement }); }
+  if ((m === 'POST' && (p === '/api/register' || p === '/api/login')) || p === '/api/mm/ws' || p === '/api/lobby/create' || /^\/api\/lobby\/[\w-]+\/ws$/.test(p)) await assertNotMaintenance(db);
   if (m === 'POST' && p === '/api/register') return J(await auth.register(db, ip, await body(req)), 201);
   if (m === 'POST' && p === '/api/login') return J(await auth.login(db, ip, await body(req)));
 
@@ -143,7 +147,7 @@ export async function route(req, env, url, ctx) {
     await rateLimit2(db, 'gift:' + me.id, 8, 60_000);
     const b = await body(req);
     const r = await redeemGift(db, me.id, b.code);
-    return J({ ok: true, code: r.code, coins: r.coins, profile: await getProfile(db, me.id) });
+    return J({ ok: true, code: r.code, coins: r.coins, rewards: r.rewards, summary: r.summary, profile: await getProfile(db, me.id) });
   }
   // ---------- خرید سکه (درون‌برنامه‌ای مایکت) ----------
   if (m === 'POST' && p === '/api/iap/verify') {

@@ -7,7 +7,7 @@ import { Matchmaker, Lobby } from '../src/matchmaker.js';
 import { CFG } from '../src/catalog.js';
 import { GIFT_SCHEMA } from '../src/gift.js';
 
-const env = { DB: makeD1(new URL('../schema.sql', import.meta.url).pathname), IAP_ENABLED: '1', IAP_MODE: 'sandbox', DEV_GRANTS: '1', TEAM_SIZE: '2' };
+const env = { DB: makeD1(new URL('../schema.sql', import.meta.url).pathname), IAP_ENABLED: '1', IAP_MODE: 'sandbox', DEV_GRANTS: '1', TEAM_SIZE: '2', ADMIN_KEY: 'test-admin-key-123456' };
 // DOها در تست درون‌پردازشی
 const rooms = new Map(), lobbies = new Map(); let mm;
 const stub = (cls, store, make) => ({ idFromName: n => n, get: n => ({ fetch: (u, init) => { if (!store.has(n)) store.set(n, make()); return store.get(n).fetch(u instanceof Request ? u : new Request(u, init)); } }) });
@@ -21,7 +21,7 @@ const call = async (method, path, { token, body, ip = '1.1.1.1' } = {}) => {
   const url = new URL('https://x' + path);
   const req = new Request(url, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), 'cf-connecting-ip': ip }, body: body ? JSON.stringify(body) : undefined });
   try { const r = await route(req, env, url, {}); return { status: r.status, json: r.status === 101 ? null : await r.json(), res: r }; }
-  catch (e) { if (e instanceof ApiError) return { status: e.status, json: { error: e.code } }; throw e; }
+  catch (e) { if (e instanceof ApiError) return { status: e.status, json: { error: e.code, message: e.message } }; throw e; }
 };
 const reg = async (d, u) => { const r = await call('POST', '/api/register', { body: { display_name: d, username: u, password: 'secret1' } }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.token; };
 const me = async tk => (await call('GET', '/api/me', { token: tk })).json;
@@ -228,6 +228,78 @@ await t('لابی، دعوت دوست، تکمیل و مچ دو تیم', async (
   assert.equal(sides.filter(x => x === 0).length, 2); assert.equal(sides.filter(x => x === 1).length, 2);
   const s0 = Object.entries(S.players).filter(([, p]) => p.side === 0).map(([id]) => +id).sort();
   assert.ok(JSON.stringify(s0) === JSON.stringify([u1, u2].map(u => u.p.uid - 10000000).sort()) || JSON.stringify(s0) === JSON.stringify([u3, u4].map(u => u.p.uid - 10000000).sort()), 'هم‌تیمی‌های لابی باید کنار هم باشند');
+});
+
+console.log('— پنل ادمین');
+let ADM = '', aipn = 60;
+const adm = (method, path, body) => call(method, '/api/admin' + path, { token: ADM, body, ip: '5.5.5.5' });
+const regA = async (d, u) => { const r = await call('POST', '/api/register', { ip: '8.8.8.' + (aipn++), body: { display_name: d, username: u, password: 'secret1' } }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.token; };
+await t('ادمین: ورود فقط با کلید درست؛ بدون توکن/توکن بازیکن رد؛ محدودیت تلاش', async () => {
+  assert.equal((await call('GET', '/api/admin/stats', { ip: '5.5.5.5' })).status, 401);
+  assert.equal((await call('GET', '/api/admin/stats', { token: await regA('AdmPlayer', 'adm_player'), ip: '5.5.5.5' })).status, 401);
+  for (let i = 0; i < 6; i++) assert.equal((await call('POST', '/api/admin/login', { body: { key: 'wrong' }, ip: '6.6.6.6' })).status, i < 6 ? 401 : 429);
+  assert.equal((await call('POST', '/api/admin/login', { body: { key: 'wrong' }, ip: '6.6.6.6' })).status, 429);
+  const r = await call('POST', '/api/admin/login', { body: { key: 'test-admin-key-123456' }, ip: '5.5.5.5' }); assert.equal(r.status, 200); ADM = r.json.token;
+  assert.equal((await adm('GET', '/stats')).status, 200); assert.ok((await adm('GET', '/stats')).json.accounts >= 1);
+  assert.equal((await call('GET', '/api/admin/stats', { token: ADM.replace(/.$/, c => c === 'a' ? 'b' : 'a'), ip: '5.5.5.5' })).status, 401);   // امضای دست‌کاری‌شده
+});
+await t('ادمین: ساخت کد هدیه چندجایزه‌ای (سکه+کشور+یگان+مدل)، تعداد استفاده، یک‌بار برای هر حساب', async () => {
+  assert.equal((await adm('POST', '/gifts', { code: 'x', coins: 5 })).status, 400);
+  assert.equal((await adm('POST', '/gifts', { code: 'EMPTYC', coins: 0, rewards: [] })).status, 400);
+  assert.equal((await adm('POST', '/gifts', { code: 'BADCTRY', rewards: [{ kind: 'country', id: 'ZZZ' }] })).status, 400);
+  const mk = await adm('POST', '/gifts', { code: 'vip-pack', coins: 2500, max_uses: 2, rewards: [{ kind: 'country', id: 'USA' }, { kind: 'unit', id: 'tank_nuke' }, { kind: 'model', id: 'golden_tank' }] }); assert.equal(mk.status, 201, JSON.stringify(mk.json)); assert.equal(mk.json.code, 'VIPPACK');
+  assert.equal((await adm('POST', '/gifts', { code: 'VIPPACK', coins: 1 })).status, 409);
+  const U1 = await regA('GiftAdm1', 'giftadm1'), U2 = await regA('GiftAdm2', 'giftadm2'), U3 = await regA('GiftAdm3', 'giftadm3');
+  const b = (await me(U1)).coins, r = await call('POST', '/api/gift/redeem', { token: U1, body: { code: 'vippack' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json)); assert.ok(r.json.summary.includes('سکه')); const p1 = await me(U1);
+  assert.equal(p1.coins, b + 2500); for (const it of ['country:USA', 'unit:tank_nuke', 'model:golden_tank']) assert.ok(p1.owned.includes(it), it);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: U1, body: { code: 'VIPPACK' } })).status, 409);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: U2, body: { code: 'VIPPACK' } })).status, 200);
+  assert.equal((await call('POST', '/api/gift/redeem', { token: U3, body: { code: 'VIPPACK' } })).status, 410);   // ظرفیت ۲ نفر تمام شد
+  const g = (await adm('GET', '/gifts')).json.codes.find(x => x.code === 'VIPPACK'); assert.equal(g.used, 2); assert.equal(g.rewards.length, 3);
+  assert.equal((await adm('GET', '/gifts/VIPPACK/redemptions')).json.redemptions.length, 2);
+  assert.equal((await adm('PUT', '/gifts/VIPPACK', { max_uses: 3 })).status, 200); assert.equal((await call('POST', '/api/gift/redeem', { token: U3, body: { code: 'VIPPACK' } })).status, 200);
+  await ledgerOk((await me(U1)).uid);
+  // فقط آیتم (بدون سکه) + غیرفعال + انقضا
+  assert.equal((await adm('POST', '/gifts', { code: 'ONLYUNIT', rewards: [{ kind: 'unit', id: 's400' }] })).status, 201);
+  const U4 = await regA('GiftAdm4', 'giftadm4'), c4 = (await me(U4)).coins;
+  assert.equal((await adm('PUT', '/gifts/ONLYUNIT', { active: false })).status, 200); assert.equal((await call('POST', '/api/gift/redeem', { token: U4, body: { code: 'ONLYUNIT' } })).status, 404);
+  assert.equal((await adm('PUT', '/gifts/ONLYUNIT', { active: true })).status, 200); assert.equal((await call('POST', '/api/gift/redeem', { token: U4, body: { code: 'ONLYUNIT' } })).status, 200);
+  const p4 = await me(U4); assert.equal(p4.coins, c4); assert.ok(p4.owned.includes('unit:s400'));
+  assert.equal((await adm('POST', '/gifts', { code: 'AUTO', coins: 10 })).status, 201);
+  const auto = (await adm('POST', '/gifts', { coins: 10 })); assert.match(auto.json.code, /^[A-Z0-9]{10}$/);
+  assert.equal((await adm('DELETE', '/gifts/AUTO')).status, 200); assert.equal((await adm('GET', '/gifts')).json.codes.some(x => x.code === 'AUTO'), false);
+});
+await t('ادمین: کاربران — جستجو، سکه، آیتم، مسدودسازی، نام، رمز، آمار', async () => {
+  const U = await regA('MgmtUser', 'mgmt_user'), uid = (await me(U)).uid, c0 = (await me(U)).coins;
+  const f = (await adm('GET', '/users?q=mgmt')).json; assert.equal(f.users.length, 1); assert.equal(f.users[0].uid, uid); assert.equal((await adm('GET', `/users?q=${uid}`)).json.total, 1);
+  assert.equal((await adm('POST', `/users/${uid}/coins`, { delta: 700, note: 'تست' })).status, 200); assert.equal((await me(U)).coins, c0 + 700);
+  assert.equal((await adm('POST', `/users/${uid}/coins`, { delta: -(c0 + 701) })).status, 400); assert.equal((await adm('POST', `/users/${uid}/coins`, { delta: -200 })).status, 200); assert.equal((await me(U)).coins, c0 + 500);
+  await ledgerOk(uid);
+  assert.equal((await adm('POST', `/users/${uid}/items`, { add: [{ kind: 'country', id: 'DEU' }], remove: [] })).status, 200); assert.ok((await me(U)).owned.includes('country:DEU'));
+  assert.equal((await adm('POST', `/users/${uid}/items`, { remove: [{ kind: 'country', id: 'DEU' }] })).status, 200); assert.ok(!(await me(U)).owned.includes('country:DEU'));
+  const d = (await adm('GET', `/users/${uid}`)).json; assert.equal(d.user.display_name, 'MgmtUser'); assert.ok(d.transactions.length >= 2);
+  assert.equal((await adm('POST', `/users/${uid}/rename`, { display_name: 'نام جدید' })).status, 200); assert.equal((await me(U)).display_name, 'نام جدید');
+  assert.equal((await adm('POST', `/users/${uid}/rename`, { display_name: 'GiftAdm1' })).status, 409);
+  assert.equal((await adm('POST', `/users/${uid}/ban`, { banned: true, reason: 'تست' })).status, 200);
+  assert.equal((await call('GET', '/api/me', { token: U })).status, 401); assert.equal((await call('POST', '/api/login', { body: { username: 'mgmt_user', password: 'secret1' }, ip: '3.3.3.3' })).status, 403);
+  assert.equal((await adm('GET', '/users?filter=banned')).json.total, 1); await adm('POST', `/users/${uid}/ban`, { banned: false });
+  assert.equal((await adm('POST', `/users/${uid}/password`, { password: 'abc' })).status, 400); assert.equal((await adm('POST', `/users/${uid}/password`, { password: 'newpass99' })).status, 200);
+  assert.equal((await call('POST', '/api/login', { body: { username: 'mgmt_user', password: 'secret1' }, ip: '3.3.3.4' })).status, 401);
+  assert.equal((await call('POST', '/api/login', { body: { username: 'mgmt_user', password: 'newpass99' }, ip: '3.3.3.5' })).status, 200);
+  assert.equal((await adm('POST', `/users/${uid}/bogus`, {})).status, 404); assert.equal((await adm('POST', '/users/99999999/coins', { delta: 1 })).status, 404);
+});
+await t('ادمین: هدیهٔ سکه به همه، حالت تعمیر، اعلان، لاگ و کاتالوگ', async () => {
+  const U = await regA('BulkUser', 'bulk_user'), b = (await me(U)).coins;
+  const r = await adm('POST', '/bulk/coins', { amount: 50, note: 'عیدی' }); assert.equal(r.status, 200); assert.ok(r.json.accounts >= 2); assert.equal((await me(U)).coins, b + 50); await ledgerOk((await me(U)).uid);
+  assert.equal((await adm('POST', '/bulk/coins', { amount: 0 })).status, 400);
+  assert.equal((await adm('PUT', '/settings', { maintenance: true, maintenance_message: 'بروزرسانی', announcement: 'سلام' })).status, 200);
+  const rg = await call('POST', '/api/register', { ip: '9.9.9.9', body: { display_name: 'MaintUser', username: 'maint_user', password: 'secret1' } }); assert.equal(rg.status, 503); assert.equal(rg.json.message, 'بروزرسانی');
+  assert.equal((await call('GET', '/api/config')).json.maintenance, true); assert.equal((await call('GET', '/api/me', { token: U })).status, 200);   // بازیکن واردشده فقط از ورود/مچ منع می‌شود
+  await adm('PUT', '/settings', { maintenance: false }); assert.equal((await call('GET', '/api/config')).json.maintenance, false); assert.equal((await call('GET', '/api/config')).json.announcement, 'سلام');
+  const cat = (await adm('GET', '/catalog')).json; assert.ok(cat.countries.length > 100 && cat.units.length >= 5);
+  const lg = (await adm('GET', '/log')).json.log; assert.ok(lg.some(x => x.action === 'gift_create') && lg.some(x => x.action === 'ban') && lg.some(x => x.action === 'bulk_coins'));
+  assert.equal((await adm('GET', '/matches')).status, 200);
 });
 
 console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);

@@ -228,30 +228,60 @@ __m['gift'] = (() => {
 // کد هدیه — هیچ کدی در سورس/فایل بازی نیست؛ کدها و استفاده‌ها فقط در دیتابیس سرور (D1) نگهداری می‌شوند.
 // افزودن کد: INSERT INTO gift_codes(code,coins,created_at) VALUES('CODE',1000,strftime('%s','now')*1000) روی D1
 const { ApiError, now } = __m['util'];
+const { COUNTRY_MAP, UNITS } = __m['catalog'];
 
 const GIFT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS gift_codes (
-    code TEXT PRIMARY KEY, coins INTEGER NOT NULL CHECK (coins > 0),
+    code TEXT PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0,
     max_uses INTEGER NOT NULL DEFAULT 0,      -- 0 = نامحدود (هر حساب فقط یک‌بار)
     used INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
     expires_at INTEGER NOT NULL DEFAULT 0,    -- 0 = بدون انقضا
-    created_at INTEGER NOT NULL)`,
+    created_at INTEGER NOT NULL,
+    rewards TEXT NOT NULL DEFAULT '[]',       -- جایزه‌های آیتمی: [{kind:'country'|'unit'|'model', id}]
+    note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS gift_redemptions (
     code TEXT NOT NULL, account_id INTEGER NOT NULL, coins INTEGER NOT NULL, created_at INTEGER NOT NULL,
     PRIMARY KEY (code, account_id))`,
 ];
 let ready = false;
-async function ensure(db) {
+async function ensureGift(db) {
   if (ready) return;
-  await db.batch(GIFT_SCHEMA.map(q => db.prepare(q)));   // فقط ساخت جدول؛ هیچ کدی در سورس نیست
+  await db.batch(GIFT_SCHEMA.map(q => db.prepare(q)));
+  // مهاجرت جدول قدیمی (بدون rewards / با CHECK روی coins): بازسازی با حفظ داده‌ها
+  const r = await db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='gift_codes'").first();
+  if (r && (!/rewards/.test(r.sql) || /coins\s*>\s*0/.test(r.sql))) {
+    await db.batch([
+      db.prepare(`CREATE TABLE gift_codes_new (code TEXT PRIMARY KEY, coins INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, expires_at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, rewards TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '')`),
+      db.prepare('INSERT INTO gift_codes_new(code,coins,max_uses,used,active,expires_at,created_at) SELECT code,coins,max_uses,used,active,expires_at,created_at FROM gift_codes'),
+      db.prepare('DROP TABLE gift_codes'), db.prepare('ALTER TABLE gift_codes_new RENAME TO gift_codes'),
+    ]);
+  }
   ready = true;
 }
 const normCode = s => String(s || '').normalize('NFKC').replace(/[\s\-_]/g, '').toUpperCase().slice(0, 32);
 
+// جایزه‌های آیتمی: کشور و یگان باید در کاتالوگ باشند؛ مدل ویژه شناسهٔ آزاد (حروف انگلیسی/عدد/_/-) دارد
+function cleanRewards(list) {
+  if (!Array.isArray(list) || list.length > 12) throw new ApiError(400, 'bad_rewards', 'فهرست جایزه‌ها نامعتبر است');
+  const seen = new Set(), out = [];
+  for (const r of list) {
+    const kind = String(r && r.kind), id = String((r && r.id) ?? '').trim();
+    if (kind === 'country' && !COUNTRY_MAP[id]) throw new ApiError(400, 'bad_reward', 'کشور نامعتبر: ' + id);
+    if (kind === 'unit' && !UNITS[id]) throw new ApiError(400, 'bad_reward', 'یگان نامعتبر: ' + id);
+    if (kind === 'model' && !/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ApiError(400, 'bad_reward', 'شناسهٔ مدل فقط حروف انگلیسی/عدد/_/- (حداکثر ۴۰)');
+    if (!['country', 'unit', 'model'].includes(kind)) throw new ApiError(400, 'bad_reward', 'نوع جایزه نامعتبر است');
+    if (!seen.has(kind + ':' + id)) { seen.add(kind + ':' + id); out.push({ kind, id }); }
+  }
+  return out;
+}
+const fa = n => Number(n).toLocaleString('fa-IR');
+const rewardName = r => r.kind === 'country' ? (COUNTRY_MAP[r.id] ? 'کشور ' + COUNTRY_MAP[r.id].name : r.id) : r.kind === 'unit' ? (UNITS[r.id] ? UNITS[r.id].name : r.id) : 'مدل ویژه ' + r.id;
+const rewardsText = (coins, rw) => [coins ? fa(coins) + ' سکه' : '', ...rw.map(rewardName)].filter(Boolean).join(' + ');
+
 async function redeemGift(db, accId, raw) {
   const code = normCode(raw);
   if (!/^[A-Z0-9؀-ۿ]{3,32}$/.test(code)) throw new ApiError(400, 'bad_code', 'کد هدیه نامعتبر است');
-  await ensure(db);
+  await ensureGift(db);
   const g = await db.prepare('SELECT * FROM gift_codes WHERE code=?').bind(code).first();
   if (!g || !g.active) throw new ApiError(404, 'invalid_code', 'این کد هدیه وجود ندارد یا غیرفعال است');
   const t = now();
@@ -259,6 +289,7 @@ async function redeemGift(db, accId, raw) {
   if (await db.prepare('SELECT 1 x FROM gift_redemptions WHERE code=? AND account_id=?').bind(code, accId).first()) throw new ApiError(409, 'already_used', 'شما قبلاً از این کد استفاده کرده‌اید');
   if (g.max_uses && g.used >= g.max_uses) throw new ApiError(410, 'exhausted_code', 'ظرفیت استفاده از این کد تمام شده است');
   // اتمیک: اگر هر مرحله رد شود هیچ‌چیز تغییر نمی‌کند (تکراری → UNIQUE کل batch را برمی‌گرداند)
+  let rw = []; try { rw = cleanRewards(JSON.parse(g.rewards || '[]')); } catch {}
   let res;
   try {
     res = await db.batch([
@@ -267,16 +298,209 @@ async function redeemGift(db, accId, raw) {
       db.prepare(`INSERT INTO transactions(account_id,kind,amount,balance_after,title,meta,idem_key,created_at)
         SELECT id,'gift',?,coins+?,?,?,?,? FROM accounts WHERE id=? AND banned=0 AND changes()=1`).bind(g.coins, g.coins, 'کد هدیه ' + code, JSON.stringify({ code }), `gift:${code}:${accId}`, t, accId),
       db.prepare('UPDATE accounts SET coins=coins+? WHERE id=? AND banned=0 AND changes()=1').bind(g.coins, accId),
+      ...rw.map(r => db.prepare('INSERT OR IGNORE INTO owned_items(account_id,item_id,acquired_at) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM gift_redemptions WHERE code=? AND account_id=?)').bind(accId, r.kind + ':' + r.id, t, code, accId)),
     ]);
   } catch (e) {
     if (/UNIQUE|constraint/i.test(String(e && (e.message || e)))) throw new ApiError(409, 'already_used', 'شما قبلاً از این کد استفاده کرده‌اید');
     throw e;
   }
   if (!res[3].meta.changes) throw new ApiError(409, 'not_redeemed', 'کد قابل استفاده نیست؛ دوباره تلاش کنید');
-  return { code, coins: g.coins };
+  return { code, coins: g.coins, rewards: rw, summary: rewardsText(g.coins, rw) };
 }
 
-return {GIFT_SCHEMA,normCode,redeemGift};
+return {GIFT_SCHEMA,ensureGift,normCode,cleanRewards,rewardName,rewardsText,redeemGift};
+})();
+__m['admin'] = (() => {
+// API پنل ادمین — جدا از بازی؛ فقط با کلید ADMIN_KEY (Secret کلودفلر) باز می‌شود
+const { ApiError, J, body, now, uidOf, idOfUid, sha256hex, safeEq, hashPassword, rand, b64, nameKey } = __m['util'];
+const { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS } = __m['catalog'];
+const { rateLimit, validateNames } = __m['auth'];
+const { ensureGift, normCode, rewardsText, cleanRewards } = __m['gift'];
+
+const TOKEN_MS = 12 * 3600_000, enc = new TextEncoder();
+const ADMIN_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS server_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+];
+let ready = false;
+async function ensure(db) { if (ready) return; await db.batch(ADMIN_SCHEMA.map(q => db.prepare(q))); await ensureGift(db); ready = true; }
+
+// ---- تنظیمات سرور (تعمیر/اعلان) ----
+async function getSettings(db) {
+  await ensure(db);
+  const rows = (await db.prepare('SELECT k,v FROM server_settings').all()).results, o = {}; for (const r of rows) o[r.k] = r.v;
+  return { maintenance: o.maintenance === '1', maintenance_message: o.maintenance_message || 'سرور در حال بروزرسانی است؛ کمی بعد دوباره امتحان کنید', announcement: o.announcement || '' };
+}
+async function assertNotMaintenance(db) { const s = await getSettings(db); if (s.maintenance) throw new ApiError(503, 'maintenance', s.maintenance_message); }
+
+// ---- توکن بدون وضعیت (HMAC) ----
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode('admin-token:' + key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msg)))].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const keyOk = env => typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length >= 12;
+async function verifyToken(env, tok) {
+  const [exp, sig] = String(tok || '').split('.'); if (!exp || !sig || !(+exp > now())) return false;
+  return safeEq(await hmac(env.ADMIN_KEY, exp), sig);
+}
+const log = (db, ip, action, target, detail) => db.prepare('INSERT INTO admin_log(at,action,target,detail,ip) VALUES(?,?,?,?,?)').bind(now(), action, String(target ?? ''), typeof detail === 'string' ? detail : JSON.stringify(detail ?? {}), ip).run();
+const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
+const itemName = id => { const [k, x] = id.split(':'); return k === 'country' ? (COUNTRY_MAP[x] ? COUNTRY_MAP[x].name : x) : k === 'unit' ? (UNITS[x] ? UNITS[x].name : x) : x; };
+const userRow = (a, cut) => ({ uid: uidOf(a.id), username: a.username, display_name: a.display_name, coins: a.coins, games: a.games, wins: a.wins, losses: a.losses, banned: !!a.banned, created_at: a.created_at, last_seen: a.last_seen, online: a.last_seen > cut });
+
+async function adminRoute(req, env, url) {
+  const db = env.DB, m = req.method, p = url.pathname.replace(/^\/api\/admin/, '') || '/', q = url.searchParams, ip = req.headers.get('cf-connecting-ip') || 'local';
+  if (!keyOk(env)) throw new ApiError(503, 'admin_disabled', 'ADMIN_KEY روی سرور تنظیم نشده است (حداقل ۱۲ کاراکتر)');
+  await ensure(db);
+  if (m === 'POST' && p === '/login') {
+    await rateLimit(db, 'admlogin:' + ip, 6, 10 * 60_000);
+    const b = await body(req), ok = safeEq(await sha256hex('k:' + String(b.key ?? '')), await sha256hex('k:' + env.ADMIN_KEY));
+    if (!ok) { await log(db, ip, 'login_failed', '', ''); throw new ApiError(401, 'bad_key', 'کلید ادمین اشتباه است'); }
+    const exp = String(now() + TOKEN_MS); await log(db, ip, 'login', '', '');
+    return J({ token: exp + '.' + await hmac(env.ADMIN_KEY, exp), expires_at: +exp });
+  }
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
+  if (!(await verifyToken(env, tok))) throw new ApiError(401, 'unauthorized', 'نشست ادمین منقضی شده؛ دوباره وارد شوید');
+  const cut = now() - CFG.ONLINE_WINDOW_MS; let mt;
+
+  // ---------- داشبورد ----------
+  if (m === 'GET' && p === '/stats') {
+    const one = async (sql, ...a) => (await db.prepare(sql).bind(...a).first()) || {};
+    const t = now(), day = t - 86400_000;
+    const [acc, news, onl, coins, mt1, mday, banned, codes, red, tx, top, daily] = await Promise.all([
+      one('SELECT COUNT(*) n FROM accounts'), one('SELECT COUNT(*) n FROM accounts WHERE created_at>?', day), one('SELECT COUNT(*) n FROM accounts WHERE last_seen>?', cut),
+      one('SELECT COALESCE(SUM(coins),0) n FROM accounts'), one("SELECT COUNT(*) n FROM matches WHERE status='finished'"), one("SELECT COUNT(*) n FROM matches WHERE status='finished' AND finished_at>?", day),
+      one('SELECT COUNT(*) n FROM accounts WHERE banned=1'), one('SELECT COUNT(*) n FROM gift_codes WHERE active=1'), one('SELECT COUNT(*) n FROM gift_redemptions'),
+      one("SELECT COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) inn, COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) out FROM transactions WHERE created_at>?", day),
+      db.prepare('SELECT id,display_name,wins,games,coins FROM accounts ORDER BY wins DESC, games DESC LIMIT 5').all(),
+      db.prepare("SELECT strftime('%Y-%m-%d', created_at/1000, 'unixepoch') d, COUNT(*) n FROM accounts WHERE created_at>? GROUP BY d ORDER BY d").bind(t - 14 * 86400_000).all(),
+    ]);
+    return J({ accounts: acc.n, new_24h: news.n, online: onl.n, coins_total: coins.n, matches: mt1.n, matches_24h: mday.n, banned: banned.n, gift_active: codes.n, gift_redeemed: red.n, coins_in_24h: tx.inn, coins_out_24h: tx.out,
+      top: top.results.map(r => ({ uid: uidOf(r.id), display_name: r.display_name, wins: r.wins, games: r.games, coins: r.coins })), signups: daily.results, settings: await getSettings(db) });
+  }
+  if (m === 'GET' && p === '/catalog') return J({
+    countries: COUNTRY_LIST.map(c => ({ id: c.id, name: c.name, flag: c.flag, power: c.power, price: c.price, free: c.free })),
+    units: Object.values(UNITS).map(u => ({ id: u.id, name: u.name, icon: u.icon, price: u.price, only: u.only })), packs: COIN_PACKS, cfg: { start_coins: CFG.START_COINS, reward: CFG.REWARD },
+  });
+
+  // ---------- کاربران ----------
+  if (m === 'GET' && p === '/users') {
+    const s = String(q.get('q') ?? '').trim(), page = Math.max(0, int(q.get('page'))), per = 30, sort = { new: 'id DESC', wins: 'wins DESC', coins: 'coins DESC', seen: 'last_seen DESC' }[q.get('sort')] || 'id DESC';
+    const flt = q.get('filter'), where = [], bind = [];
+    if (s) { if (/^\d+$/.test(s) && +s > 10_000_000) { where.push('id=?'); bind.push(idOfUid(s)); } else { where.push('(username_key LIKE ? OR display_key LIKE ?)'); const k = '%' + nameKey(s).replace(/[%_]/g, '') + '%'; bind.push(k, k); } }
+    if (flt === 'banned') where.push('banned=1'); if (flt === 'online') { where.push('last_seen>?'); bind.push(cut); }
+    const W = where.length ? 'WHERE ' + where.join(' AND ') : '';
+    const tot = (await db.prepare(`SELECT COUNT(*) n FROM accounts ${W}`).bind(...bind).first()).n;
+    const rows = (await db.prepare(`SELECT * FROM accounts ${W} ORDER BY ${sort} LIMIT ${per} OFFSET ${page * per}`).bind(...bind).all()).results;
+    return J({ total: tot, page, per, users: rows.map(a => userRow(a, cut)) });
+  }
+  if ((mt = p.match(/^\/users\/(\d+)$/)) && m === 'GET') {
+    const id = idOfUid(mt[1]), a = await db.prepare('SELECT * FROM accounts WHERE id=?').bind(id).first(); if (!a) throw new ApiError(404, 'not_found', 'کاربر پیدا نشد');
+    const owned = (await db.prepare('SELECT item_id,acquired_at FROM owned_items WHERE account_id=? ORDER BY acquired_at DESC').bind(id).all()).results.map(r => ({ id: r.item_id, name: itemName(r.item_id), at: r.acquired_at }));
+    const tx = (await db.prepare('SELECT kind,amount,balance_after,title,created_at FROM transactions WHERE account_id=? ORDER BY id DESC LIMIT 25').bind(id).all()).results;
+    const ms = (await db.prepare("SELECT m.id,m.mode,m.finished_at,p.result,p.reward,p.country FROM match_players p JOIN matches m ON m.id=p.match_id WHERE p.account_id=? ORDER BY m.created_at DESC LIMIT 10").bind(id).all()).results;
+    const al = await db.prepare('SELECT al.name,al.tag,m.role FROM alliance_members m JOIN alliances al ON al.id=m.alliance_id WHERE m.account_id=?').bind(id).first();
+    const gifts = (await db.prepare('SELECT code,created_at FROM gift_redemptions WHERE account_id=? ORDER BY created_at DESC').bind(id).all()).results;
+    return J({ user: { ...userRow(a, cut), duel_wins: a.duel_wins, duel_losses: a.duel_losses, team_wins: a.team_wins, team_losses: a.team_losses }, owned, transactions: tx, matches: ms, alliance: al || null, gifts });
+  }
+  if ((mt = p.match(/^\/users\/(\d+)\/(\w+)$/)) && m === 'POST') {
+    const id = idOfUid(mt[1]), act = mt[2], b = await body(req), a = await db.prepare('SELECT * FROM accounts WHERE id=?').bind(id).first(); if (!a) throw new ApiError(404, 'not_found', 'کاربر پیدا نشد');
+    const T = `${a.display_name} (${mt[1]})`, t = now();
+    if (act === 'coins') {
+      const d = int(b.delta); if (!d || Math.abs(d) > 1_000_000_000) throw new ApiError(400, 'bad_amount', 'مقدار نامعتبر است');
+      if (a.coins + d < 0) throw new ApiError(400, 'negative', 'موجودی نمی‌تواند منفی شود');
+      await db.batch([
+        db.prepare("INSERT INTO transactions(account_id,kind,amount,balance_after,title,meta,created_at) VALUES(?,?,?,?,?,?,?)").bind(id, 'admin', d, a.coins + d, String(b.note || 'تغییر توسط ادمین').slice(0, 80), '{}', t),
+        db.prepare('UPDATE accounts SET coins=coins+? WHERE id=? AND coins+?>=0').bind(d, id, d)]);
+      await log(db, ip, 'coins', T, { delta: d, note: b.note }); return J({ ok: true, coins: a.coins + d });
+    }
+    if (act === 'items') {
+      const add = cleanRewards(b.add || []), rem = cleanRewards(b.remove || []);
+      const st = [...add.map(r => db.prepare('INSERT OR IGNORE INTO owned_items(account_id,item_id,acquired_at) VALUES(?,?,?)').bind(id, r.kind + ':' + r.id, t)), ...rem.map(r => db.prepare('DELETE FROM owned_items WHERE account_id=? AND item_id=?').bind(id, r.kind + ':' + r.id))];
+      if (st.length) await db.batch(st); await log(db, ip, 'items', T, { add, remove: rem }); return J({ ok: true });
+    }
+    if (act === 'ban') {
+      const on = b.banned ? 1 : 0; await db.batch([db.prepare('UPDATE accounts SET banned=? WHERE id=?').bind(on, id), ...(on ? [db.prepare('DELETE FROM sessions WHERE account_id=?').bind(id)] : [])]);
+      await log(db, ip, on ? 'ban' : 'unban', T, { reason: String(b.reason || '').slice(0, 120) }); return J({ ok: true, banned: !!on });
+    }
+    if (act === 'rename') {
+      const { d } = validateNames({ display_name: b.display_name }, { needPass: false }), k = nameKey(d);
+      if (await db.prepare('SELECT 1 x FROM accounts WHERE display_key=? AND id<>?').bind(k, id).first()) throw new ApiError(409, 'taken', 'این نام قبلاً استفاده شده است');
+      await db.prepare('UPDATE accounts SET display_name=?,display_key=? WHERE id=?').bind(d, k, id).run(); await log(db, ip, 'rename', T, { to: d }); return J({ ok: true });
+    }
+    if (act === 'password') {
+      const pw = String(b.password ?? ''); if (pw.length < 6 || pw.length > 64) throw new ApiError(400, 'bad_password', 'رمز باید ۶ تا ۶۴ کاراکتر باشد');
+      const salt = rand(16); await db.batch([db.prepare('UPDATE accounts SET pass_hash=?,pass_salt=? WHERE id=?').bind(await hashPassword(pw, salt), b64(salt), id), db.prepare('DELETE FROM sessions WHERE account_id=?').bind(id)]);
+      await log(db, ip, 'password', T, ''); return J({ ok: true });
+    }
+    if (act === 'logout') { await db.prepare('DELETE FROM sessions WHERE account_id=?').bind(id).run(); await log(db, ip, 'logout', T, ''); return J({ ok: true }); }
+    if (act === 'reset_stats') { await db.prepare('UPDATE accounts SET games=0,wins=0,losses=0,duel_wins=0,duel_losses=0,team_wins=0,team_losses=0 WHERE id=?').bind(id).run(); await log(db, ip, 'reset_stats', T, ''); return J({ ok: true }); }
+    throw new ApiError(404, 'bad_action');
+  }
+  if (m === 'POST' && p === '/bulk/coins') {   // هدیهٔ سکه به همهٔ حساب‌های فعال
+    const b = await body(req), d = int(b.amount); if (d < 1 || d > 10_000_000) throw new ApiError(400, 'bad_amount', 'مقدار باید بین ۱ تا ۱۰٬۰۰۰٬۰۰۰ باشد');
+    const note = String(b.note || 'هدیهٔ مدیریت').slice(0, 80), t = now(), r = await db.batch([
+      db.prepare("INSERT INTO transactions(account_id,kind,amount,balance_after,title,meta,created_at) SELECT id,'admin',?,coins+?,?,'{}',? FROM accounts WHERE banned=0").bind(d, d, note, t),
+      db.prepare('UPDATE accounts SET coins=coins+? WHERE banned=0').bind(d)]);
+    await log(db, ip, 'bulk_coins', 'all', { amount: d, note, accounts: r[1].meta.changes }); return J({ ok: true, accounts: r[1].meta.changes });
+  }
+
+  // ---------- کدهای هدیه ----------
+  if (m === 'GET' && p === '/gifts') {
+    const rows = (await db.prepare('SELECT * FROM gift_codes ORDER BY created_at DESC').all()).results;
+    return J({ codes: rows.map(g => { let rw = []; try { rw = JSON.parse(g.rewards || '[]'); } catch {} return { code: g.code, coins: g.coins, rewards: rw, rewards_text: rewardsText(g.coins, rw), max_uses: g.max_uses, used: g.used, active: !!g.active, expires_at: g.expires_at, created_at: g.created_at, note: g.note || '' }; }) });
+  }
+  if (m === 'POST' && p === '/gifts') {
+    const b = await body(req); let code = normCode(b.code);
+    if (!code) { const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; code = [...rand(10)].map(x => al[x % al.length]).join(''); }
+    if (!/^[A-Z0-9؀-ۿ]{3,32}$/.test(code)) throw new ApiError(400, 'bad_code', 'کد باید ۳ تا ۳۲ حرف/عدد باشد');
+    const coins = int(b.coins), rewards = cleanRewards(b.rewards || []), maxU = int(b.max_uses), exp = int(b.expires_at);
+    if (coins < 0 || coins > 1_000_000_000) throw new ApiError(400, 'bad_coins', 'مقدار سکه نامعتبر است'); if (!coins && !rewards.length) throw new ApiError(400, 'empty', 'حداقل یک جایزه (سکه یا آیتم) لازم است');
+    if (maxU < 0) throw new ApiError(400, 'bad_max', 'تعداد استفاده نامعتبر است'); if (exp && exp < now()) throw new ApiError(400, 'bad_exp', 'تاریخ انقضا گذشته است');
+    try { await db.prepare('INSERT INTO gift_codes(code,coins,max_uses,used,active,expires_at,created_at,rewards,note) VALUES(?,?,?,0,1,?,?,?,?)').bind(code, coins, maxU, exp, now(), JSON.stringify(rewards), String(b.note || '').slice(0, 100)).run(); }
+    catch (e) { if (/UNIQUE|constraint/i.test(String(e.message))) throw new ApiError(409, 'exists', 'این کد قبلاً ساخته شده است'); throw e; }
+    await log(db, ip, 'gift_create', code, { coins, rewards, max_uses: maxU, expires_at: exp }); return J({ ok: true, code }, 201);
+  }
+  if ((mt = p.match(/^\/gifts\/([^/]+)$/)) && (m === 'PUT' || m === 'DELETE')) {
+    const code = normCode(decodeURIComponent(mt[1])), g = await db.prepare('SELECT * FROM gift_codes WHERE code=?').bind(code).first(); if (!g) throw new ApiError(404, 'not_found', 'کد پیدا نشد');
+    if (m === 'DELETE') { await db.batch([db.prepare('DELETE FROM gift_codes WHERE code=?').bind(code), db.prepare('DELETE FROM gift_redemptions WHERE code=?').bind(code)]); await log(db, ip, 'gift_delete', code, ''); return J({ ok: true }); }
+    const b = await body(req), set = [], bind = [];
+    if ('active' in b) { set.push('active=?'); bind.push(b.active ? 1 : 0); }
+    if ('max_uses' in b) { const v = int(b.max_uses); if (v < 0) throw new ApiError(400, 'bad_max'); set.push('max_uses=?'); bind.push(v); }
+    if ('expires_at' in b) { set.push('expires_at=?'); bind.push(Math.max(0, int(b.expires_at))); }
+    if ('note' in b) { set.push('note=?'); bind.push(String(b.note || '').slice(0, 100)); }
+    if ('coins' in b || 'rewards' in b) { const c = 'coins' in b ? int(b.coins) : g.coins, r = 'rewards' in b ? cleanRewards(b.rewards) : JSON.parse(g.rewards || '[]'); if (c < 0 || (!c && !r.length)) throw new ApiError(400, 'empty', 'حداقل یک جایزه لازم است'); set.push('coins=?', 'rewards=?'); bind.push(c, JSON.stringify(r)); }
+    if (!set.length) throw new ApiError(400, 'nothing', 'تغییری ارسال نشد');
+    await db.prepare(`UPDATE gift_codes SET ${set.join(',')} WHERE code=?`).bind(...bind, code).run(); await log(db, ip, 'gift_update', code, b); return J({ ok: true });
+  }
+  if ((mt = p.match(/^\/gifts\/([^/]+)\/redemptions$/)) && m === 'GET') {
+    const code = normCode(decodeURIComponent(mt[1]));
+    const rows = (await db.prepare('SELECT r.account_id id,r.created_at,a.display_name FROM gift_redemptions r LEFT JOIN accounts a ON a.id=r.account_id WHERE r.code=? ORDER BY r.created_at DESC LIMIT 200').bind(code).all()).results;
+    return J({ redemptions: rows.map(r => ({ uid: uidOf(r.id), display_name: r.display_name || '—', at: r.created_at })) });
+  }
+
+  // ---------- بازی‌ها / تنظیمات / لاگ ----------
+  if (m === 'GET' && p === '/matches') {
+    const rows = (await db.prepare("SELECT id,mode,status,created_at,finished_at,winner_side FROM matches ORDER BY created_at DESC LIMIT 40").all()).results, out = [];
+    for (const r of rows) { const ps = (await db.prepare('SELECT p.account_id id,a.display_name,p.side,p.country,p.result,p.reward FROM match_players p LEFT JOIN accounts a ON a.id=p.account_id WHERE p.match_id=?').bind(r.id).all()).results; out.push({ ...r, players: ps.map(x => ({ uid: uidOf(x.id), name: x.display_name, side: x.side, country: x.country, result: x.result, reward: x.reward })) }); }
+    return J({ matches: out });
+  }
+  if (m === 'GET' && p === '/settings') return J(await getSettings(db));
+  if (m === 'PUT' && p === '/settings') {
+    const b = await body(req), st = [];
+    if ('maintenance' in b) st.push(['maintenance', b.maintenance ? '1' : '0']);
+    if ('maintenance_message' in b) st.push(['maintenance_message', String(b.maintenance_message || '').slice(0, 200)]);
+    if ('announcement' in b) st.push(['announcement', String(b.announcement || '').slice(0, 300)]);
+    if (st.length) await db.batch(st.map(([k, v]) => db.prepare('INSERT INTO server_settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v)));
+    await log(db, ip, 'settings', '', b); return J(await getSettings(db));
+  }
+  if (m === 'GET' && p === '/log') {
+    const rows = (await db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT 100').all()).results; return J({ log: rows });
+  }
+  throw new ApiError(404, 'not_found');
+}
+
+return {ADMIN_SCHEMA,getSettings,assertNotMaintenance,adminRoute};
 })();
 __m['api'] = (() => {
 const { ApiError, J, body, now, nameKey, uidOf, idOfUid, UID_BASE } = __m['util'];
@@ -285,6 +509,7 @@ const auth = __m['auth'];
 const { credit, purchase } = __m['wallet'];
 const { verifyMyket } = __m['iap'];
 const { redeemGift } = __m['gift'];
+const { adminRoute, assertNotMaintenance, getSettings } = __m['admin'];
 
 const onlineCut = () => now() - CFG.ONLINE_WINDOW_MS;
 const int = (v, d = 0) => (v === null || v === undefined || v === '' || !Number.isFinite(+v)) ? d : Math.trunc(+v);
@@ -352,6 +577,9 @@ async function route(req, env, url, ctx) {
   // ---------- عمومی ----------
   if (m === 'GET' && p === '/api/health') return J({ ok: true, t: now() });
   if (m === 'GET' && p === '/api/check') return J(await auth.checkAvailable(db, q.get('kind'), q.get('value') ?? ''));
+  if (p.startsWith('/api/admin/')) return adminRoute(req, env, url);
+  if (m === 'GET' && p === '/api/config') { const s = await getSettings(db); return J({ maintenance: s.maintenance, message: s.maintenance ? s.maintenance_message : '', announcement: s.announcement }); }
+  if ((m === 'POST' && (p === '/api/register' || p === '/api/login')) || p === '/api/mm/ws' || p === '/api/lobby/create' || /^\/api\/lobby\/[\w-]+\/ws$/.test(p)) await assertNotMaintenance(db);
   if (m === 'POST' && p === '/api/register') return J(await auth.register(db, ip, await body(req)), 201);
   if (m === 'POST' && p === '/api/login') return J(await auth.login(db, ip, await body(req)));
 
@@ -424,7 +652,7 @@ async function route(req, env, url, ctx) {
     await rateLimit2(db, 'gift:' + me.id, 8, 60_000);
     const b = await body(req);
     const r = await redeemGift(db, me.id, b.code);
-    return J({ ok: true, code: r.code, coins: r.coins, profile: await getProfile(db, me.id) });
+    return J({ ok: true, code: r.code, coins: r.coins, rewards: r.rewards, summary: r.summary, profile: await getProfile(db, me.id) });
   }
   // ---------- خرید سکه (درون‌برنامه‌ای مایکت) ----------
   if (m === 'POST' && p === '/api/iap/verify') {

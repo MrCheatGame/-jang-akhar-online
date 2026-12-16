@@ -106123,7 +106123,7 @@ const A = {
       const r = await api('POST', '/api/gift/redeem', { code });
       S.me = r.profile; setCoins(S.me.coins, true);
       const o = document.createElement('div'); o.className = 'gift-win';
-      o.innerHTML = `<div style="position:relative"><div style="font-size:86px;filter:drop-shadow(0 0 24px rgba(251,191,36,.9))">🎁</div><div class="ttl">کد هدیه فعال شد!</div><div class="amt">🪙 ${fa(r.coins)}</div><div class="sub" style="margin-bottom:16px">سکه به حساب شما اضافه شد · موجودی: ${fa(S.me.coins)}</div><button class="btn grn">عالیه!</button></div>`;
+      o.innerHTML = `<div style="position:relative"><div style="font-size:86px;filter:drop-shadow(0 0 24px rgba(251,191,36,.9))">🎁</div><div class="ttl">کد هدیه فعال شد!</div><div class="amt">${r.coins ? '🪙 ' + fa(r.coins) : '🎁 هدیهٔ ویژه'}</div><div class="sub" style="margin-bottom:16px">${r.rewards && r.rewards.length ? esc(r.summary) + ' به حساب شما اضافه شد' : 'سکه به حساب شما اضافه شد'} · موجودی: ${fa(S.me.coins)}</div><button class="btn grn">عالیه!</button></div>`;
       for (let i = 0; i < 18; i++) { const c = document.createElement('i'); c.className = 'rain'; c.textContent = '🪙'; c.style.cssText = `left:${Math.random() * 96}%;animation-delay:${Math.random() * 1.2}s`; o.appendChild(c); }
       o.querySelector('button').onclick = () => { o.remove(); V.shop({ tab: 'gift' }); }; root.appendChild(o);
     } catch (e) { say(e.message || 'خطا', 'bad'); btn.disabled = false; inp.select(); }
