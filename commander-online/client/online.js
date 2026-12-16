@@ -66,7 +66,8 @@ const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div
 function setCoins(n, bump) { if (!S.me) return; S.me.coins = n; const v = document.getElementById('coinVal'); if (v) v.textContent = fa(n); if (bump) { const b = document.getElementById('coinBox'); if (b) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } } }
 /* ---------- ظاهر اسم‌ها (تنظیم‌شده از پنل ادمین) ---------- */
 let STYLES = {};
-const TICK = '<svg class="nm-tick" viewBox="0 0 24 24" aria-label="تأیید شده"><circle cx="12" cy="12" r="11" fill="#1d9bf0"/><path d="M6.5 12.5l3.7 3.6 7.3-7.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TICK = '<span class="nm-tick" role="img" aria-label="تأیید شده"></span>';
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.nm-tick'); if (!t) return; t.classList.remove('burst'); void t.offsetWidth; t.classList.add('burst'); setTimeout(() => t.classList.remove('burst'), 850); }, true);
 function nm(uid, name) {
   const s = STYLES[uid]; if (!s) return esc(name);
   const color = /^#[0-9a-f]{6}$/.test(s.c) ? s.c : '';
