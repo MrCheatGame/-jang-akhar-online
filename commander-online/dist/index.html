@@ -106466,6 +106466,89 @@ OM.tagTeams = function () {         // هم‌تیمی‌ها متحد هستن�
 };
 // هوش مصنوعی فقط کشورهای غیرانسانی را اداره می‌کند
 ['runCountryAI', 'stepAIWarships', 'stepAllyWarSupport'].forEach(n => { const f = window[n]; if (typeof f === 'function') window[n] = function (cid) { if (OM.active && OM.humans.has(cid)) return; return f.apply(this, arguments); }; });
+/* ---------- دیپلماسی انسان با انسان: آتش‌بس و پایان جنگ را خود بازیکنِ آن کشور تصمیم می‌گیرد، نه هوش مصنوعی ---------- */
+// پیشنهاد در وضعیت بازی (gameState.onlineOffers) ذخیره و همراه عکس‌برداری به حریف می‌رسد؛
+// حریف در شروع نوبت خودش پنجرهٔ پذیرش/رد/پیشنهاد متقابل را می‌بیند و جواب برای فرستنده اعلام می‌شود.
+const humanC = cid => OM.active && OM.humans.has(cid);
+const fmtTerms = g => g ? [g.money && fa(g.money) + ' 💰', g.oil && fa(g.oil) + ' بشکه نفت', g.fuelAmt && fa(g.fuelAmt) + ' واحد ' + ((typeof FUEL_TYPES !== 'undefined' && FUEL_TYPES[g.fuelType]) || 'سوخت'), g.gear && fa(g.gear) + ' ⚙️', ...(g.cities || []).map(c => 'شهر ' + ((gameState.cities[c] && gameState.cities[c].name) || c))].filter(Boolean).join(' + ') : '';
+function addNote(toCid, text, good) { const g = gameState; g.onlineNotes = g.onlineNotes || {}; (g.onlineNotes[toCid] = g.onlineNotes[toCid] || []).push({ text, good: !!good }); }
+function queueHumanOffer(pid, cid, kind, gives, wants, truceTurns) {
+  const g = gameState, me = g.countries[pid], they = g.countries[cid];
+  g.onlineOffers = g.onlineOffers || {};
+  if (g.onlineOffers[pid] && g.onlineOffers[pid].from === cid) delete g.onlineOffers[pid];   // پیشنهاد متقابل جای پیشنهاد قبلی را می‌گیرد
+  g.onlineOffers[cid] = { from: pid, kind, turn: g.turn, truceTurns: truceTurns || 0, aiGives: gives, aiWants: wants, fromAI: true,
+    summary: fmtTerms(gives) || 'بدون پرداخت',
+    message: `${me.flag} ${me.name}: «${kind === 'ceasefire' ? 'پیشنهاد آتش‌بس ' + fa(truceTurns || 5) + ' نوبتی' : 'پیشنهاد پایان دائمی جنگ'} می‌دهیم.»` };
+  try { getWarDip(cid).pendingAI = null; } catch {}
+  addEventLog(`📨 ${kind === 'ceasefire' ? 'پیشنهاد آتش‌بس' : 'پیشنهاد پایان جنگ'} برای ${they.flag} ${they.name} ارسال شد؛ در نوبت خودش پاسخ می‌دهد.`, 'dip');
+  toast(`📨 پیشنهاد برای ${they.name} ارسال شد — بازیکن مقابل در نوبت خودش جواب می‌دهد`, 'good');
+}
+{
+  const f = window.sendPlayerWarOffer;
+  if (typeof f === 'function') window.sendPlayerWarOffer = function (cid) {
+    if (!humanC(cid)) return f.apply(this, arguments);
+    const d = warNegDraft; if (!d || d.cid !== cid) return;
+    const pid = gameState.playerCountry;
+    if (getRelation(pid, cid).status !== 'WAR') { showToast('جنگی در جریان نیست.'); closeWarNegotiation(); return; }
+    const offer = _readWarOfferInputs(cid, d.kind); if (!_validateWarOffer(cid, offer)) return;
+    queueHumanOffer(pid, cid, d.kind, offer.gives, offer.wants, offer.truceTurns); closeWarNegotiation();
+  };
+  const t = window.proposeTruceTo;
+  if (typeof t === 'function') window.proposeTruceTo = function (cid) {
+    if (!humanC(cid)) return t.apply(this, arguments);
+    const pid = gameState.playerCountry; if (getRelation(pid, cid).status !== 'WAR') { toast('با این کشور جنگ ندارید', 'bad'); return; }
+    const z = () => ({ money: 0, oil: 0, fuelType: null, fuelAmt: 0, gear: 0, cities: [] });
+    queueHumanOffer(pid, cid, 'ceasefire', z(), z(), 5); try { renderDiplomacyList(); } catch {}
+  };
+  const a = window.acceptAIWarOffer;
+  if (typeof a === 'function') window.acceptAIWarOffer = function (cid) {
+    if (!humanC(cid)) return a.apply(this, arguments);
+    const wd = getWarDip(cid), terms = wd.pendingAI, me = gameState.playerCountry; if (!terms) return;
+    if (!_validateWarOffer(cid, { gives: terms.aiWants })) return;
+    const rel = getRelation(me, cid); if (rel.status !== 'WAR') { closeWarNegotiation(); return; }
+    a.apply(this, arguments);
+    if (gameState.onlineOffers) delete gameState.onlineOffers[me];
+    addNote(cid, `✅ ${gameState.countries[me].flag} ${gameState.countries[me].name} پیشنهاد شما را پذیرفت؛ ${terms.kind === 'ceasefire' ? 'آتش‌بس برقرار شد' : 'جنگ پایان یافت'}.`, true);
+  };
+  const r = window.rejectAIWarOffer;
+  if (typeof r === 'function') window.rejectAIWarOffer = function (cid) {
+    if (!humanC(cid)) return r.apply(this, arguments);
+    const me = gameState.playerCountry; r.apply(this, arguments);
+    if (gameState.onlineOffers) delete gameState.onlineOffers[me];
+    addNote(cid, `❌ ${gameState.countries[me].flag} ${gameState.countries[me].name} پیشنهاد شما را رد کرد.`, false);
+  };
+  // هوش مصنوعی از طرف کشورهای انسانی پیشنهاد صلح نمی‌دهد و پیشنهاد پرداخت برای رفع تحریم/محاصره نمی‌سازد
+  const sp = window.stepAIPeaceOffers;
+  if (typeof sp === 'function') window.stepAIPeaceOffers = function () {
+    if (!OM.active || !gameState) return sp.apply(this, arguments);
+    const pid = gameState.playerCountry, saved = [];
+    try {
+      for (const h of OM.humans) {
+        if (h === pid || !gameState.countries[h]) continue;
+        const wd = getWarDip(h); saved.push([wd, 'blockedUntil', wd.blockedUntil]); wd.blockedUntil = 1e9;
+        for (const o of Object.keys(gameState.countries)) { if (o === h) continue; const rel = getRelation(h, o); if (rel && rel.status === 'WAR' && (rel.warTurns || 0) >= 16) { saved.push([rel, 'warTurns', rel.warTurns]); rel.warTurns = 0; } }
+      }
+      return sp.apply(this, arguments);
+    } finally { for (const [o, k, v] of saved) o[k] = v; }
+  };
+  const mo = window.makeDiploOffer;
+  if (typeof mo === 'function') window.makeDiploOffer = function (tid) { if (humanC(tid)) return; return mo.apply(this, arguments); };
+}
+OM.deliver = function () {      // شروع نوبت من: اعلان جواب‌ها و نمایش پیشنهادهای رسیده
+  const g = gameState; if (!g || !hasEngine()) return;
+  const me = M.myCountry, notes = (g.onlineNotes && g.onlineNotes[me]) || [];
+  if (g.onlineNotes) delete g.onlineNotes[me];
+  for (const n of notes) { toast(n.text, n.good ? 'good' : 'bad'); try { addEventLog(n.text, 'dip'); } catch {} }
+  const off = g.onlineOffers && g.onlineOffers[me]; if (!off) return;
+  const rel = getRelation(me, off.from);
+  if (!rel || rel.status !== 'WAR' || g.countries[off.from].eliminated || g.turn - off.turn > 10) { delete g.onlineOffers[me]; return; }
+  getWarDip(off.from).pendingAI = off;
+  toast(`🕊️ ${g.countries[off.from].name} پیشنهاد ${off.kind === 'ceasefire' ? 'آتش‌بس' : 'پایان جنگ'} داده است`, 'good');
+  setTimeout(() => { try { if (OM.myTurn === true) openWarNegotiation(off.from, off.kind); } catch (e) { console.warn(e); } }, 700);
+};
+OM.cleanup = function () {      // پیشنهاد معلق انسانی فقط در onlineOffers می‌ماند تا برای حریف دیگر کارت اشتباه نشان داده نشود
+  try { for (const h of OM.humans) if (h !== gameState.playerCountry && gameState.countries[h]) getWarDip(h).pendingAI = null; } catch {}
+};
 // فقط یگان‌های خریداری‌شدهٔ حساب آنلاین در بازی آنلاین فعال‌اند
 { const f = window.pgOwns; window.pgOwns = function (id) { return OM.active ? !!(S.me && S.me.owned.includes('unit:' + id)) : (f ? f(id) : false); }; }
 // پایان نوبت: اجرای نوبت موتور و سپس ارسال وضعیت به سرور
@@ -106475,7 +106558,7 @@ OM.tagTeams = function () {         // هم‌تیمی‌ها متحد هستن�
     if (!OM.active) return f.apply(this, arguments);
     if (OM.myTurn !== true || M.ending) return;
     M.ending = true; setBlock(true, 'در حال پایان نوبت و ارسال وضعیت…');
-    try { await f.apply(this, arguments); await uploadState(); } catch (e) { console.error('[onl] endTurn', e); toast('خطا در پایان نوبت', 'bad'); }
+    try { await f.apply(this, arguments); OM.cleanup(); await uploadState(); } catch (e) { console.error('[onl] endTurn', e); toast('خطا در پایان نوبت', 'bad'); }
     finally { OM.myTurn = false; M.myTurn = false; M.ending = false; }
   };
 }
@@ -106522,7 +106605,7 @@ function onTurn() {
 function beginMyTurn() {
   if (M.myTurn !== 'waiting') return; OM.myTurn = M.myTurn = true; M.ending = false;
   if (hasEngine() && gameState) { gameState.playerCountry = M.myCountry; try { window._turnBusy = false; document.body.classList.remove('turn-busy'); updateHUD(); markMapDirty(); centerOnCapital(); } catch {} }
-  setBlock(false); drawHud(); toast('🟢 نوبت شماست', 'good');
+  setBlock(false); drawHud(); toast('🟢 نوبت شماست', 'good'); try { OM.deliver(); } catch (e) { console.warn(e); }
 }
 function showResult(m) {
   chatSync(); hide(); show(); OM.active = false; setBlock(false); const h = document.getElementById('onlHud'); h && h.classList.remove('on');
