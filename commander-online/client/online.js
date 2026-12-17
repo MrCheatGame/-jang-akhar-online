@@ -7,6 +7,15 @@ if (window.__onl) return; window.__onl = 1;
 const API = (window.ONLINE_API_BASE || 'https://jang-akhar-online.ironbooy8668.workers.dev').replace(/\/$/, '');
 const RATE_PKG = window.ONLINE_APP_PACKAGE || 'ir.farmande_word';   // شناسهٔ بستهٔ برنامه در مایکت
 const RATE_URL = window.ONLINE_RATE_URL || '';
+// باز کردن لینک myket:// از داخل iframe پنهان: اگر WebView لینک را نشناخت، صفحهٔ بازی با خطا عوض نمی‌شود
+function openMyket(path) {
+  try { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none'; f.src = 'myket://' + path; document.body.appendChild(f); setTimeout(() => f.remove(), 2500); } catch {}
+}
+let _updChecked = false;
+function checkMyketUpdate() {   // مایکت ۹.۸.۹ به بعد: اگر نسخهٔ جدید باشد خودش دیالوگ به‌روزرسانی نشان می‌دهد
+  if (_updChecked || !/Android/i.test(navigator.userAgent || '')) return; _updChecked = true;
+  setTimeout(() => openMyket('check-update?id=' + encodeURIComponent(RATE_PKG)), 2500);
+}
 const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 const fa = n => Math.round(Number(n) || 0).toLocaleString('fa-IR');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -430,7 +439,7 @@ const A = {
     const web = RATE_URL || ('https://myket.ir/app/' + RATE_PKG);
     let left = false; const onHide = () => { if (document.hidden) left = true; };
     document.addEventListener('visibilitychange', onHide);
-    try { location.href = 'myket://comment?id=' + encodeURIComponent(RATE_PKG); } catch { left = false; }
+    openMyket('comment?id=' + encodeURIComponent(RATE_PKG));
     setTimeout(() => { document.removeEventListener('visibilitychange', onHide); if (!left) window.open(web, '_blank'); }, 1600);
   },
   async logout() { try { await api('POST', '/api/logout'); } catch {} logoutLocal(); },
@@ -920,7 +929,7 @@ async function bootAfterAuth(skipLoading) {
   clearInterval(syncTimer); syncTimer = setInterval(() => { if (S.token) syncMe().catch(() => {}); }, 20000);
 }
 async function enter() {
-  show();
+  show(); checkMyketUpdate();
   if (!S.token) return V.auth('create');
   loadingScr('در حال بررسی نشست…');
   try { await bootAfterAuth(true); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
