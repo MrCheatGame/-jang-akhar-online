@@ -50,7 +50,7 @@ async function draw() {
 }
 const header = (title, right = '') => `<div class="head"><button class="back" data-a="back">→</button><h2>${title}</h2><span style="margin-right:auto">${right}</span></div>`;
 const topbar = () => `<div class="top">
-  <button class="burger" data-a="drawer">☰${S.notif && (S.notif.friend_requests || S.notif.alliance_invites?.length) ? '<span class="dot"></span>' : ''}</button>
+  <button class="burger" data-a="drawer">☰${S.notif && (S.notif.friend_requests || S.notif.alliance_invites?.length || S.notif.support_unread) ? '<span class="dot"></span>' : ''}</button>
   <div class="pname">${nm(S.me.uid, S.me.display_name)}<small>UID ${S.me.uid}</small></div>
   <div class="coin" id="coinBox" data-a="shopCoins"><i>●</i><span id="coinVal">${fa(S.me.coins)}</span><i class="plus">+</i></div></div>`;
 const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div class="drawer"><h4>☰ منو</h4>
@@ -58,7 +58,7 @@ const drawerHtml = () => `<div class="drawer-bg" data-a="drawerClose"></div><div
   <button class="mi" data-a="nav" data-to="settings"><span class="ic">⚙️</span>تنظیمات</button>
   <button class="mi" data-a="nav" data-to="shop"><span class="ic">🛒</span>فروشگاه</button>
   <button class="mi" data-a="nav" data-to="tx"><span class="ic">🧾</span>تراکنش‌ها</button>
-  <button class="mi off" data-a="support"><span class="ic">🎧</span>پشتیبانی<span class="tag">به‌زودی</span></button>
+  <button class="mi" data-a="nav" data-to="support"><span class="ic">🎧</span>پشتیبانی${S.notif && S.notif.support_unread ? `<span class="tag hot">${fa(S.notif.support_unread)} پیام جدید</span>` : ""}</button>
   <button class="mi" data-a="rate"><span class="ic">⭐</span>امتیاز دهی</button>
   <div style="flex:1"></div>
   <button class="mi" data-a="logout" style="color:#fca5a5"><span class="ic">🚪</span>خروج از حساب</button>
@@ -293,11 +293,136 @@ V.alliance = async function (arg) {
   await pull().catch(() => {}); every(4000, () => pull().catch(() => {}));
 };
 
+
+/* ===================== پشتیبانی ===================== */
+const SUP_RULES = [
+  ['🤬', 'از الفاظ رکیک و توهین استفاده نکنید.', 'پیام‌های دارای الفاظ نامناسب ارسال نمی‌شوند.'],
+  ['✉️', 'فقط ۲ پیام و ۲ عکس می‌توانید بفرستید.', 'بعد از پاسخ پشتیبانی دوباره می‌توانید پیام و عکس بفرستید.'],
+  ['🆘', 'فقط اگر واقعاً مشکل دارید پیام بدهید.', 'پیام‌های الکی یا تکراری ممکن است به محدود شدن حساب منجر شود.'],
+  ['🗂️', 'تا بسته نشدن گفتگو، گفتگوی جدید نمی‌سازید.', 'بعد از اینکه پشتیبانی گفتگو را بست، می‌توانید موضوع تازه‌ای باز کنید.'],
+  ['🔒', 'رمز عبور و اطلاعات بانکی را در پیام ننویسید.', 'پشتیبانی هرگز رمز شما را نمی‌پرسد.'],
+];
+const SUP_FAQ = [
+  ['سکه‌هایم بعد از خرید نیامد، چه کنم؟', 'گزینهٔ «خرید ناموفق» را انتخاب کنید و زمان خرید و کد پیگیری پرداخت را بنویسید. عکس رسید هم کمک می‌کند.'],
+  ['رمز عبورم را فراموش کرده‌ام.', 'گزینهٔ «فراموشی رمز عبور» را بزنید و نام کاربری و نام نمایشی حسابتان را بنویسید تا پشتیبانی رمز جدید تنظیم کند.'],
+  ['بازی وسط مسابقه قطع شد.', 'گزینهٔ «گزارش باگ» را بزنید و ساعت تقریبی و حالت بازی (دوئل یا تیمی) را بنویسید.'],
+  ['چقدر برای پاسخ باید صبر کنم؟', 'معمولاً در اولین فرصت پاسخ می‌دهیم. وضعیت گفتگو همیشه بالای صفحه نشان داده می‌شود.'],
+];
+const SUP_COL = { finance: '#fbbf24', bug: '#f87171', payment: '#38bdf8', password: '#a78bfa' };
+const SUP_STEP = { new: 1, reviewing: 2, waiting: 3, answered: 3, closed: 4 };
+const fdate = t => t ? new Date(t).toLocaleString('fa-IR-u-ca-persian', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const fday = t => t ? new Date(t).toLocaleDateString('fa-IR-u-ca-persian', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+const supChip = t => `<span class="sup-st st-${t.status}">${esc(t.status_label)}</span>`;
+V.support = async function () {
+  const ov = await api('GET', '/api/support/overview'); S.sup = ov; const act = ov.active;
+  S.notif = await api('GET', '/api/notifications').catch(() => S.notif);
+  setScr(`<div class="scr">${header('🎧 پشتیبانی')}<div class="scroll">
+    <div class="sup-hero"><div class="ic">🎧</div><div><b>مرکز پشتیبانی</b><span>مشکل خود را انتخاب کنید؛ در اولین فرصت پاسخ می‌دهیم.</span></div></div>
+    ${act ? `<div class="card sup-act" data-a="scOpen" data-id="${act.id}"><div class="row"><span class="sup-ic" style="--c:${SUP_COL[act.category]}">${act.icon}</span><div class="grow"><b>${esc(act.category_label)}</b><div class="sub">گفتگوی فعال شما · ${fdate(act.updated_at)}</div></div>${act.unread ? `<span class="sup-new">${fa(act.unread)} جدید</span>` : ''}</div>
+      <div class="row" style="margin-top:10px">${supChip(act)}<span style="margin-right:auto" class="btn sm">ادامهٔ گفتگو ←</span></div></div>
+      <div class="sup-lock">🔒 تا زمانی که این گفتگو توسط پشتیبانی بسته نشود، گفتگوی جدید با موضوع دیگر نمی‌توانید بسازید.</div>` : ''}
+    <div class="card"><h3>📂 موضوع مشکل شما چیست؟</h3><div class="sup-cats">${ov.categories.map(c => `<button class="sup-cat" style="--c:${SUP_COL[c.id]}" data-a="scPick" data-c="${c.id}" ${act ? 'disabled' : ''}><span class="e">${c.icon}</span><b>${esc(c.label)}</b><small>${esc(c.desc)}</small></button>`).join('')}</div></div>
+    <div class="card"><h3>🗂️ تاریخچهٔ گفتگوها<small>${fa(ov.history.length)}</small></h3>${ov.history.length ? ov.history.map(t => `<div class="item sup-h" data-a="scOpen" data-id="${t.id}"><span class="sup-ic sm" style="--c:${SUP_COL[t.category]}">${t.icon}</span><span class="grow"><b>${esc(t.category_label)}</b><div class="sub">${fday(t.closed_at || t.updated_at)}${t.rating ? ' · ' + '★'.repeat(t.rating) : ''}</div></span>${t.unread ? '<span class="sup-new">جدید</span>' : ''}<span class="sup-st st-closed">بسته شده</span></div>`).join('') : '<div class="sub" style="padding:8px 2px">هنوز گفتگوی بسته‌شده‌ای ندارید.</div>'}</div>
+    <div class="card"><h3>💡 پرسش‌های پرتکرار</h3>${SUP_FAQ.map(([q, a]) => `<details class="sup-faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+  </div></div>`);
+};
+V.supportRules = function ({ cat }) {
+  const c = (S.sup && S.sup.categories.find(x => x.id === cat)) || { icon: '🎧', label: '' };
+  setScr(`<div class="scr">${header('📜 قوانین گفتگو')}<div class="scroll">
+    <div class="sup-hero" style="--c:${SUP_COL[cat]}"><div class="ic">${c.icon}</div><div><b>موضوع: ${esc(c.label)}</b><span>قبل از شروع گفتگو، قوانین را بخوانید.</span></div></div>
+    <div class="card sup-rules">${SUP_RULES.map(([e, t, d], i) => `<div class="rl" style="animation-delay:${i * 70}ms"><span>${e}</span><div><b>${t}</b><small>${d}</small></div></div>`).join('')}</div>
+    <label class="sup-agree"><input type="checkbox" id="scAgree"><span>قوانین را خوانده‌ام و می‌پذیرم</span></label>
+    <div class="row" style="margin-top:12px;gap:10px"><button class="btn grn grow" id="scAccept" data-a="scAccept" data-c="${cat}" disabled>می‌پذیرم و ادامه</button><button class="btn red" data-a="scReject">نمی‌پذیرم</button></div>
+    <div class="sub" style="text-align:center;margin-top:10px">با نپذیرفتن قوانین از بخش پشتیبانی خارج می‌شوید.</div></div></div>`);
+  const cb = document.getElementById('scAgree'), bt = document.getElementById('scAccept'); cb.onchange = () => { bt.disabled = !cb.checked; };
+};
+const SC = { id: 0, last: 0, ticket: null, quota: null, locked: false, mode: 'text', draft: '', img: null, busy: false, imgs: {} };
+V.supportChat = async function ({ id }) {
+  Object.assign(SC, { id, last: 0, ticket: null, quota: null, mode: 'text', draft: '', img: null, busy: false, imgs: {}, msgs: [] });
+  setScr(`<div class="scr sup-chat">${header('🎧 پشتیبانی', '')}<div id="scHead"></div><div class="sup-msgs" id="scMsgs"></div><div id="scComp"></div></div>`);
+  await scPull(true); every(5000, () => scPull(false).catch(() => {}));
+};
+async function scPull(first) {
+  const r = await api('GET', `/api/support/tickets/${SC.id}?after=${SC.last}`); const was = SC.ticket;
+  r.messages.forEach(m => { SC.msgs.push(m); SC.last = Math.max(SC.last, m.id); if (m.image) SC.imgs[m.id] = m.image; });
+  const changed = !was || was.status !== r.ticket.status || r.messages.length || JSON.stringify(SC.quota) !== JSON.stringify(r.quota);
+  const newAdmin = !first && r.messages.some(m => m.sender === 'admin'), stChanged = !first && was && was.status !== r.ticket.status;
+  SC.ticket = r.ticket; SC.quota = r.quota; SC.locked = r.locked;
+  if (!document.getElementById('scMsgs')) return;
+  if (changed) { scHead(); scMsgs(); scComp(); }
+  if (newAdmin) toast('💬 پشتیبانی به شما پاسخ داد', 'good'); else if (stChanged) toast('وضعیت گفتگو: ' + r.ticket.status_label, 'good');
+}
+function scHead() {
+  const t = SC.ticket, step = SUP_STEP[t.status] || 1, steps = ['ثبت شد', 'در حال بررسی', 'پاسخ', 'بسته شد'];
+  document.getElementById('scHead').innerHTML = `<div class="sup-top" style="--c:${SUP_COL[t.category]}"><span class="sup-ic" style="--c:${SUP_COL[t.category]}">${t.icon}</span><div class="grow"><b>${esc(t.category_label)}</b><div class="sub">شمارهٔ گفتگو ${fa(t.id)} · ${fday(t.created_at)}</div></div>${supChip(t)}</div>
+  <div class="sup-steps">${steps.map((x, i) => `<div class="${i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}"><i>${i + 1 < step ? '✓' : fa(i + 1)}</i><span>${x}</span></div>`).join('')}</div>`;
+}
+function scMsgs() {
+  const box = document.getElementById('scMsgs'); const near = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+  box.innerHTML = SC.msgs.map(m => m.sender === 'system' ? `<div class="sup-sys">${esc(m.text)}</div>` :
+    `<div class="sup-m ${m.sender === 'user' ? 'me' : 'ad'}">${m.sender === 'admin' ? '<em>🎧 پشتیبانی</em>' : ''}${m.image ? `<img class="sc-img" src="${m.image}" data-a="scZoom" data-id="${m.id}" alt="">` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${fdate(m.at)}</small></div>`).join('') || '<div class="sup-empty">🗨️<br>پیام خود را بنویسید تا پشتیبانی بررسی کند.</div>';
+  if (near || SC.msgs.length < 6) box.scrollTop = box.scrollHeight;
+}
+function scComp() {
+  const t = SC.ticket, q = SC.quota, el = document.getElementById('scComp'); if (!el) return;
+  if (SC.locked) {
+    el.innerHTML = `<div class="sup-closed"><b>🔒 این گفتگو بسته شده است</b>
+      <div class="sup-rate">${t.rating ? `امتیاز شما: <span class="stars">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</span>` : `<span>از پشتیبانی راضی بودید؟</span><span class="stars">${[1, 2, 3, 4, 5].map(i => `<button data-a="scRate" data-s="${i}">☆</button>`).join('')}</span>`}</div>
+      <button class="btn wide" data-a="scNew">➕ گفتگوی جدید</button></div>`; return;
+  }
+  const tl = q.text_max - q.text_used, il = q.img_max - q.img_used, out = tl <= 0 && il <= 0;
+  const pills = `<div class="sup-q"><span class="${tl ? '' : 'z'}">✍️ پیام: ${fa(tl)} از ${fa(q.text_max)}</span><span class="${il ? '' : 'z'}">🖼️ عکس: ${fa(il)} از ${fa(q.img_max)}</span></div>`;
+  const wait = `<div class="sup-wait">⏳ ${t.status === 'waiting' ? 'پشتیبانی اطلاعات بیشتری از شما خواسته؛ پس از پاسخ ادمین می‌توانید پیام بفرستید.' : 'سهمیهٔ شما تمام شد؛ منتظر پاسخ پشتیبانی بمانید.'}</div>`;
+  const textPane = tl > 0 ? `<textarea class="inp rtl" id="scText" rows="3" maxlength="600" placeholder="مشکل خود را کامل و واضح بنویسید…">${esc(SC.draft)}</textarea><div class="row"><small class="sub" id="scCnt">${fa(SC.draft.length)} / ۶۰۰</small><button class="btn grn" style="margin-right:auto" data-a="scSendText" ${SC.busy ? 'disabled' : ''}>ارسال پیام ➤</button></div>` : wait;
+  const imgPane = il > 0 ? `<label class="sup-drop ${SC.img ? 'has' : ''}" for="scFile">${SC.img ? `<img src="${SC.img}" alt="">` : '<span>📷</span><b>انتخاب یا انداختن عکس</b><small>رسید پرداخت، اسکرین‌شات خطا و …</small>'}</label><input type="file" id="scFile" accept="image/*" hidden>
+    <div class="row" style="margin-top:8px">${SC.img ? '<button class="btn sm sec" data-a="scImgClear">حذف عکس</button>' : '<small class="sub">حداکثر ۱ عکس در هر بار ارسال</small>'}<button class="btn grn" style="margin-right:auto" data-a="scSendImg" ${SC.img && !SC.busy ? '' : 'disabled'}>ارسال عکس ➤</button></div>` : wait;
+  el.innerHTML = `<div class="sup-comp">${pills}<div class="tabs"><button class="tab ${SC.mode === 'text' ? 'on' : ''}" data-a="scMode" data-m="text">✍️ گفتگو</button><button class="tab ${SC.mode === 'img' ? 'on' : ''}" data-a="scMode" data-m="img">🖼️ ثبت عکس</button></div>
+    ${out ? wait : SC.mode === 'text' ? textPane : imgPane}</div>`;
+  const ta = document.getElementById('scText'); if (ta) ta.oninput = () => { SC.draft = ta.value; const c = document.getElementById('scCnt'); if (c) c.textContent = fa(ta.value.length) + ' / ۶۰۰'; };
+  const fi = document.getElementById('scFile'); if (fi) fi.onchange = async () => { const f = fi.files && fi.files[0]; if (f) try { SC.img = await shrinkImage(f); scComp(); } catch (e) { toast(e.message, 'bad'); } };
+}
+async function shrinkImage(file) {
+  if (!/^image\//.test(file.type)) throw new Error('فقط فایل عکس مجاز است');
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('عکس خوانده نشد')); i.src = url; });
+    let w = im.naturalWidth, h = im.naturalHeight, sc = Math.min(1, 1280 / Math.max(w, h)); w = Math.round(w * sc); h = Math.round(h * sc);
+    for (let tries = 0; tries < 7; tries++) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+      for (const q of [0.8, 0.68, 0.56, 0.45]) { const d = c.toDataURL('image/jpeg', q); if (d.length <= 440000) return d; }
+      w = Math.round(w * .78); h = Math.round(h * .78);
+    }
+    throw new Error('عکس خیلی بزرگ است؛ عکس دیگری انتخاب کنید');
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /* ---------- اکشن‌ها ---------- */
 const A = {
   back, nav: d => go(d.to),
   drawer() { root.classList.toggle('drawer-open'); }, drawerClose() { root.classList.remove('drawer-open'); },
-  support() { toast('🎧 سیستم پشتیبانی در مرحلهٔ بعد فعال می‌شود'); },
+  /* پشتیبانی */
+  scPick: d => go('supportRules', { cat: d.c }),
+  scReject() { toast('برای استفاده از پشتیبانی باید قوانین را بپذیرید'); home(); },
+  async scAccept(d, el) {
+    el.disabled = true;
+    try { const r = await api('POST', '/api/support/tickets', { category: d.c, accepted_rules: true }); S.stack.pop(); go('supportChat', { id: r.ticket.id }); }
+    catch (e) { el.disabled = false; throw e; }
+  },
+  scOpen: d => go('supportChat', { id: +d.id }),
+  scMode(d) { SC.mode = d.m; scComp(); },
+  async scSendText() {
+    const text = SC.draft.trim(); if (text.length < 3) return toast('پیام خیلی کوتاه است', 'bad');
+    SC.busy = true; scComp();
+    try { await api('POST', `/api/support/tickets/${SC.id}/messages`, { text }); SC.draft = ''; toast('✅ پیام ارسال شد', 'good'); } finally { SC.busy = false; await scPull(false); }
+  },
+  async scSendImg() {
+    if (!SC.img) return; SC.busy = true; scComp();
+    try { await api('POST', `/api/support/tickets/${SC.id}/messages`, { image: SC.img }); SC.img = null; SC.mode = 'text'; toast('✅ عکس ارسال شد', 'good'); } finally { SC.busy = false; await scPull(false); }
+  },
+  scImgClear() { SC.img = null; scComp(); },
+  scZoom(d) { const src = SC.imgs[d.id]; if (!src) return; const z = document.createElement('div'); z.className = 'sup-zoom'; z.innerHTML = `<img src="${src}" alt=""><button>✕</button>`; z.onclick = () => z.remove(); root.appendChild(z); },
+  async scRate(d) { await api('POST', `/api/support/tickets/${SC.id}/rate`, { stars: +d.s }); toast('🙏 ممنون از امتیاز شما', 'good'); await scPull(false); SC.ticket.rating = +d.s; scComp(); },
+  scNew() { S.stack = [{ name: 'home' }, { name: 'support' }]; draw(); },
   rate() { if (RATE_URL) window.open(RATE_URL, '_blank'); else toast('⭐ پیوند امتیازدهی مایکت هنوز تنظیم نشده است'); },
   async logout() { try { await api('POST', '/api/logout'); } catch {} logoutLocal(); },
   exit() { leaveMatchUi(); clearTimers(); hide(); if (S.played) location.reload(); },

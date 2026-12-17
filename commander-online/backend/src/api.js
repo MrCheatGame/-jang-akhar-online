@@ -7,6 +7,7 @@ import { allStyles, getFlags, mutedUntil, setFlags } from './style.js';
 import { redeemGift } from './gift.js';
 import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
 import { getCatalog } from './catalog-store.js';
+import { supportRoute, supportUnread } from './support.js';
 
 function catalogView(catalog) {
   const COUNTRY_LIST = catalog.countries.filter(c => c.active !== false);
@@ -122,8 +123,10 @@ export async function route(req, env, url, ctx) {
     const fr = (await db.prepare("SELECT COUNT(*) n FROM friends WHERE (a_id=?1 OR b_id=?1) AND status='pending' AND requester<>?1").bind(me.id).first()).n;
     const li = (await db.prepare(`SELECT i.lobby_id,a.display_name from_name FROM lobby_invites i JOIN accounts a ON a.id=i.from_id WHERE i.to_id=? AND i.created_at>? ORDER BY i.created_at DESC LIMIT 10`).bind(me.id, now() - 300_000).all()).results;
     const ai = (await db.prepare(`SELECT r.alliance_id,al.name FROM alliance_requests r JOIN alliances al ON al.id=r.alliance_id WHERE r.account_id=? AND r.kind='invite'`).bind(me.id).all()).results;
-    return J({ friend_requests: fr, lobby_invites: li, alliance_invites: ai });
+    return J({ friend_requests: fr, lobby_invites: li, alliance_invites: ai, support_unread: await supportUnread(db, me.id) });
   }
+
+  if (p.startsWith('/api/support/')) return supportRoute(req, env, url, me);
 
   // ---------- کاتالوگ و فروشگاه ----------
   if (m === 'GET' && p === '/api/catalog') {

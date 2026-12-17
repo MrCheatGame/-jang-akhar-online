@@ -4,6 +4,7 @@ import { CFG, COUNTRY_LIST, COUNTRY_MAP, UNITS, COIN_PACKS } from './catalog.js'
 import { rateLimit, validateNames } from './auth.js';
 import { getFlags, setFlags, cleanStyle, ensureStyle, publicStyle, allStyles } from './style.js';
 import { ensureGift, normCode, rewardsText, cleanRewards } from './gift.js';
+import { adminSupport } from './support.js';
 import { getCatalog, saveCatalogItem, deleteCatalogItem, saveCatalogConfig } from './catalog-store.js';
 
 const TOKEN_MS = 12 * 3600_000, enc = new TextEncoder();
@@ -73,6 +74,9 @@ export async function adminRoute(req, env, url) {
   if ((mt=p.match(/^\/catalog\/(country|unit|pack)\/([A-Za-z0-9_-]+)$/)) && m === 'DELETE') { const kind=mt[1], id=decodeURIComponent(mt[2]); if(kind==='country' && COUNTRY_LIST.some(c=>c.id===id)) throw new ApiError(400,'base_country','کشورهای اصلی بازی قابل حذف نیستند'); await deleteCatalogItem(db,kind,id); await log(db,ip,'catalog_delete',kind+':'+id,''); return J({ok:true}); }
   if (m === 'POST' && p === '/catalog/unit') { const b=await body(req); const v=await saveCatalogItem(db,'unit',b.id,b); await log(db,ip,'catalog_create','unit:'+v.id,b); return J({ok:true,item:v},201); }
   if (m === 'POST' && p === '/catalog/pack') { const b=await body(req); const v=await saveCatalogItem(db,'pack',b.sku,b); await log(db,ip,'catalog_create','pack:'+v.sku,b); return J({ok:true,item:v},201); }
+
+  // ---------- پشتیبانی ----------
+  if (p.startsWith('/support/')) return adminSupport(db, req, p, q, (a, t, d) => log(db, ip, a, t, d), cut);
 
   // ---------- کاربران ----------
   if (m === 'GET' && p === '/users') {

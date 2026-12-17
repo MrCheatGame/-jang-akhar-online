@@ -101,6 +101,37 @@ label.f{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 5px;font-w
 .sw{width:32px;height:32px;border-radius:50%;padding:0;border:2px solid var(--line)}.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
 .scroll{max-height:280px;overflow-y:auto}
 .pill-o{font-size:11px;color:var(--mut)}
+
+/* پشتیبانی */
+.nb{margin-right:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;display:inline-grid;place-items:center;animation:pl 1.6s infinite}
+#bnav .nb{position:absolute;top:0;margin:0 0 0 -26px}#bnav button{position:relative}
+@keyframes pl{50%{box-shadow:0 0 0 5px rgba(248,113,113,0),0 0 12px rgba(248,113,113,.7)}}
+.sp{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:14px;align-items:start}
+.sp-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+.sp-t{display:flex;gap:10px;padding:11px 10px;border-radius:14px;border:1px solid transparent;cursor:pointer;align-items:flex-start;margin-bottom:4px}
+.sp-t:hover{background:rgba(255,255,255,.03)}.sp-t.on{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.4)}
+.sp-t.aw{box-shadow:inset -3px 0 0 var(--acc)}
+.sp-t .ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:20px;background:#0b1322;border:1px solid var(--line);flex:none}
+.sp-t .ln{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
+.st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:800;border:1px solid var(--line);background:rgba(148,163,184,.14)}
+.st.new{background:rgba(251,191,36,.14);color:var(--acc);border-color:rgba(251,191,36,.4)}.st.reviewing{background:rgba(96,165,250,.14);color:var(--info);border-color:rgba(96,165,250,.4)}
+.st.waiting{background:rgba(251,146,60,.14);color:#fb923c;border-color:rgba(251,146,60,.4)}.st.answered{background:rgba(52,211,153,.14);color:var(--ok);border-color:rgba(52,211,153,.4)}.st.closed{color:var(--mut)}
+.pr1{color:#fb923c}.pr2{color:var(--bad)}
+.sp-user{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.sp-user>div{padding:9px 12px;border-radius:12px;background:#0b1322;border:1px solid var(--line)}.sp-user span{display:block;font-size:11px;color:var(--mut)}.sp-user b{font-size:13.5px;overflow-wrap:anywhere}
+.cp{cursor:pointer;border-bottom:1px dashed var(--mut)}.cp:hover{color:var(--acc)}
+.sp-msgs{max-height:480px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;margin-bottom:10px}
+.sm{max-width:78%;padding:9px 13px 6px;border-radius:16px;line-height:1.85;word-break:break-word}.sm p{margin:0;white-space:pre-wrap}.sm small{display:block;font-size:10.5px;opacity:.6;margin-top:2px}
+.sm.user{align-self:flex-start;background:#0b1322;border:1px solid var(--line);border-bottom-right-radius:4px}
+.sm.admin{align-self:flex-end;background:linear-gradient(180deg,#1d4ed8,#1e3a8a);color:#eff6ff;border-bottom-left-radius:4px}
+.sm.system{align-self:center;background:rgba(148,163,184,.12);font-size:12px;color:var(--mut);border-radius:99px;padding:4px 14px}
+.sm.note{align-self:center;max-width:90%;background:rgba(251,191,36,.08);border:1px dashed rgba(251,191,36,.5);color:#fde68a;font-size:12.5px}
+.sm img{display:block;max-width:100%;max-height:260px;border-radius:12px;cursor:zoom-in;margin:2px 0}
+.gal{display:flex;gap:8px;flex-wrap:wrap}.gal img{width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid var(--line);cursor:zoom-in}
+.qr{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.qr button{padding:5px 11px;font-size:12px;border-radius:99px}
+#zoom{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.9);display:none;place-items:center;cursor:zoom-out}#zoom.on{display:grid}#zoom img{max-width:94vw;max-height:94vh;border-radius:12px}
+.newpw{padding:12px;border-radius:12px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.4);margin-top:8px}.newpw code{font-size:18px;font-weight:900;letter-spacing:1px;direction:ltr;display:inline-block;color:var(--ok)}
+@media(max-width:980px){.sp{grid-template-columns:1fr}.sp.det .sp-list{display:none}.sp:not(.det) #spDet{display:none}.sp-list{position:static;max-height:none}.sm{max-width:92%}}
 </style>
 </head>
 <body>
@@ -126,6 +157,7 @@ label.f{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 5px;font-w
 </div>
 <nav id="bnav" class="hide"></nav>
 <div id="modal"><div id="sheet"></div></div>
+<div id="zoom" onclick="this.classList.remove('on')"><img alt=""></div>
 <div id="toast"></div>
 
 <script>
@@ -134,8 +166,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fa = n => Number(n || 0).toLocaleString('fa-IR');
 const fdate = t => t ? new Date(t).toLocaleString('fa-IR-u-ca-persian', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fday = t => t ? new Date(t).toLocaleDateString('fa-IR-u-ca-persian', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const ago = t => { if (!t) return 'هرگز'; const s = (Date.now() - t) / 1000; return s < 90 ? 'همین الان' : s < 3600 ? fa(Math.floor(s / 60)) + ' دقیقه پیش' : s < 86400 ? fa(Math.floor(s / 3600)) + ' ساعت پیش' : fa(Math.floor(s / 86400)) + ' روز پیش'; };
-let BASE = localStorage.getItem('adm_base') || (location.protocol.startsWith('http') ? location.origin : ''), TOKEN = sessionStorage.getItem('adm_tok') || '', CAT = null, PAGE = 'dash', ST = { users: { q: '', page: 0, sort: 'new', filter: '' } };
+let SUPW = 0, BASE = localStorage.getItem('adm_base') || (location.protocol.startsWith('http') ? location.origin : ''), TOKEN = sessionStorage.getItem('adm_tok') || '', CAT = null, PAGE = 'dash', ST = { users: { q: '', page: 0, sort: 'new', filter: '' } };
 
 function toast(t, k = 'ok') { const d = document.createElement('div'); d.className = k; d.textContent = t; $('#toast').appendChild(d); setTimeout(() => d.remove(), 2800); }
 async function api(method, path, body) {
@@ -164,16 +197,17 @@ async function doLogin() {
 $('#lgo').onclick = doLogin; $('#lkey').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 function logout(silent) { TOKEN = ''; sessionStorage.removeItem('adm_tok'); $('#app').classList.add('hide'); $('#bnav').classList.add('hide'); $('#login').classList.remove('hide'); if (!silent) toast('خارج شدید'); }
 
-const NAV = [['dash', '📊', 'داشبورد'], ['users', '👥', 'کاربران'], ['gifts', '🎁', 'کد هدیه'], ['eco', '💰', 'اقتصاد'], ['matches', '⚔️', 'بازی‌ها'], ['server', '🛠️', 'سرور'], ['log', '📜', 'گزارش']];
+const NAV = [['dash', '📊', 'داشبورد'], ['users', '👥', 'کاربران'], ['support', '🎧', 'پشتیبانی'], ['gifts', '🎁', 'کد هدیه'], ['eco', '💰', 'اقتصاد'], ['matches', '⚔️', 'بازی‌ها'], ['server', '🛠️', 'سرور'], ['log', '📜', 'گزارش']];
 function drawNav() {
-  const b = NAV.map(([id, ic, t]) => `<button class="nav ${PAGE === id ? 'on' : ''}" data-p="${id}"><span class="ic">${ic}</span>${t}</button>`).join('');
+  const bd = id => id === 'support' && SUPW ? `<b class="nb">${fa(SUPW)}</b>` : '';
+  const b = NAV.map(([id, ic, t]) => `<button class="nav ${PAGE === id ? 'on' : ''}" data-p="${id}"><span class="ic">${ic}</span>${t}${bd(id)}</button>`).join('');
   $('#side').innerHTML = `<div class="brand"><i>🎖️</i><div>مرکز فرماندهی<small>پنل ادمین جنگ آخر</small></div></div>${b}<div style="flex:1"></div><button class="nav" id="lo"><span class="ic">🚪</span>خروج</button>`;
-  $('#bnav').innerHTML = NAV.map(([id, ic, t]) => `<button class="${PAGE === id ? 'on' : ''}" data-p="${id}"><span class="ic">${ic}</span>${t}</button>`).join('');
+  $('#bnav').innerHTML = NAV.map(([id, ic, t]) => `<button class="${PAGE === id ? 'on' : ''}" data-p="${id}"><span class="ic">${ic}</span>${t}${bd(id)}</button>`).join('');
   document.querySelectorAll('[data-p]').forEach(x => x.onclick = () => go(x.dataset.p)); $('#lo').onclick = () => logout();
 }
 async function start() {
   $('#login').classList.add('hide'); $('#app').classList.remove('hide'); $('#bnav').classList.remove('hide');
-  try { CAT = await api('GET', '/catalog'); } catch { return; } go(PAGE);
+  try { CAT = await api('GET', '/catalog'); } catch { return; } go(PAGE); supPoll();
 }
 function go(p) { PAGE = p; drawNav(); $('#main').innerHTML = '<div class="sub" style="padding:40px;text-align:center">⏳ در حال بارگذاری…</div>'; scrollTo(0, 0); (V[p] || V.dash)().catch(e => { if (TOKEN) $('#main').innerHTML = `<div class="card"><b style="color:var(--bad)">❌ ${esc(e.message)}</b><br><button style="margin-top:10px" onclick="go(PAGE)">تلاش دوباره</button></div>`; }); }
 
@@ -357,6 +391,89 @@ const LBL = { style: '🎨 ظاهر اسم', mute: '🔇 سکوت چت', unmute:
 V.log = async () => {
   const r = await api('GET', '/log');
   $('#main').innerHTML = head('گزارش ادمین', 'ثبت همهٔ کارهای مدیریتی (۱۰۰ مورد آخر)', `<button onclick="go('log')">🔄</button>`) + `<div class="card"><div class="list">${r.log.map(l => `<div class="it"><div class="grow"><b>${LBL[l.action] || esc(l.action)}</b> <span class="sub" style="display:inline">${esc(l.target)}</span><span class="sub ltr" style="direction:ltr;text-align:right;word-break:break-all">${esc(l.detail === '{}' || l.detail === '""' ? '' : l.detail)}</span></div><span class="sub">${fdate(l.at)}<br><span class="ltr">${esc(l.ip)}</span></span></div>`).join('') || '<div class="sub">خالی</div>'}</div></div>`;
+};
+
+/* ---------- پشتیبانی ---------- */
+const SP_CATS = { finance: ['💰', 'مالی'], bug: ['🐞', 'گزارش باگ'], payment: ['🧾', 'خرید ناموفق'], password: ['🔑', 'فراموشی رمز عبور'] };
+const SP_ST = { new: 'در انتظار بررسی', reviewing: 'در حال بررسی', waiting: 'منتظر پاسخ کاربر', answered: 'پاسخ داده شد', closed: 'بسته شده' };
+const SP_PRI = ['عادی', '⚠️ مهم', '🚨 فوری'];
+const SP_QUICK = {
+  finance: ['سلام، حساب شما بررسی شد و موجودی اصلاح گردید. اگر مورد دیگری هست بفرمایید.', 'لطفاً زمان تقریبی و مبلغ تراکنش را بنویسید تا بررسی کنیم.'],
+  bug: ['ممنون از گزارش شما. لطفاً بنویسید دقیقاً در کدام حالت بازی (دوئل/تیمی) و چه ساعتی رخ داد.', 'مشکل شما به تیم فنی ارجاع شد؛ ممنون از صبوری‌تان.'],
+  payment: ['لطفاً کد پیگیری پرداخت و ساعت خرید را بفرستید تا تراکنش را پیگیری کنیم.', 'خرید شما تأیید و سکه به حسابتان اضافه شد. لطفاً بازی را یک بار ببندید و باز کنید.'],
+  password: ['رمز جدید برای حساب شما تنظیم شد. بعد از ورود، آن را از بخش حساب کاربری تغییر دهید.', 'برای تأیید مالکیت حساب، نام نمایشی و تقریباً تاریخ ساخت حساب را بنویسید.'],
+};
+const SP_ALL = ['ممنون از پیام شما، در حال بررسی هستیم.', 'مشکل شما برطرف شد. اگر مورد دیگری هست بفرمایید، در غیر این صورت گفتگو بسته می‌شود.', 'برای بررسی بیشتر، لطفاً عکس یا توضیح کامل‌تری ارسال کنید.'];
+const SPS = { view: 'open', cat: '', q: '', id: 0, last: 0, msgs: [], d: null, timer: null };
+async function supPoll() { try { const s = await api('GET', '/support/stats'); if (s.waiting !== SUPW) { SUPW = s.waiting; drawNav(); } } catch {} clearTimeout(supPoll.t); supPoll.t = setTimeout(() => TOKEN && supPoll(), 30000); }
+const spTime = t => fdate(t);
+V.support = async () => {
+  clearInterval(SPS.timer); SPS.timer = null;
+  const [st, ls] = await Promise.all([api('GET', '/support/stats'), api('GET', `/support/tickets?view=${SPS.view}&cat=${SPS.cat}&q=${encodeURIComponent(SPS.q)}`)]);
+  SUPW = st.waiting; drawNav();
+  const tabs = [['open', `📥 باز (${fa(st.open)})`], ['closed', `🗂️ تاریخچه (${fa(st.closed)})`]];
+  $('#main').innerHTML = head('پشتیبانی', 'گفتگوهای کاربران؛ پاسخ بدهید، وضعیت را مشخص کنید و ببندید', `<button onclick="go('support')">🔄 تازه‌سازی</button>`) +
+    `<div class="grid g4" style="margin-bottom:14px"><div class="stat"><em>⏳</em><span>منتظر پاسخ شما</span><b>${fa(st.waiting)}</b></div><div class="stat"><em>📂</em><span>گفتگوی باز</span><b>${fa(st.open)}</b></div><div class="stat"><em>✅</em><span>بسته‌شده</span><b>${fa(st.closed)}</b></div><div class="stat"><em>⭐</em><span>میانگین رضایت</span><b>${st.avg_rating ? fa(st.avg_rating) + ' / ۵' : '—'}</b></div></div>
+    <div class="sp ${SPS.id ? 'det' : ''}" id="spBox"><div class="card sp-list"><div class="tabs">${tabs.map(([v, t]) => `<button class="${SPS.view === v ? 'on' : ''}" onclick="SPS.view='${v}';go('support')">${t}</button>`).join('')}</div>
+      <div class="row" style="margin-bottom:8px"><select class="grow" onchange="SPS.cat=this.value;go('support')"><option value="">همهٔ موضوع‌ها</option>${Object.entries(SP_CATS).map(([k, [i, t]]) => `<option value="${k}" ${SPS.cat === k ? 'selected' : ''}>${i} ${t}</option>`).join('')}</select></div>
+      <input class="ltr" style="margin-bottom:10px" placeholder="🔍 نام کاربری / نام نمایشی / UID" value="${esc(SPS.q)}" onkeydown="if(event.key==='Enter'){SPS.q=this.value.trim();go('support')}">
+      ${ls.tickets.length ? ls.tickets.map(t => `<div class="sp-t ${t.awaiting ? 'aw' : ''} ${SPS.id === t.id ? 'on' : ''}" onclick="spOpen(${t.id})"><div class="ic">${t.icon}</div><div class="grow"><div class="row" style="gap:6px"><b>${esc(t.display_name)}</b>${t.priority ? `<span class="pr${t.priority}">${t.priority === 2 ? '🚨' : '⚠️'}</span>` : ''}<span class="sub" style="margin-right:auto">${ago(t.updated_at)}</span></div>
+        <div class="ln">${t.last_sender === 'admin' ? '↩️ ' : ''}${t.last_img && !t.last_text ? '🖼️ عکس' : esc(t.last_text) || '—'}</div><div class="row" style="gap:6px;margin-top:4px"><span class="st ${t.status}">${esc(t.status_label)}</span><span class="sub">${esc(t.category_label)}</span>${t.awaiting ? '<span class="chip acc" style="margin-right:auto">منتظر شما</span>' : ''}</div></div></div>`).join('')
+        : `<div class="sub" style="text-align:center;padding:26px 0">${SPS.view === 'open' ? '🎉 گفتگوی بازی وجود ندارد' : 'تاریخچه‌ای نیست'}</div>`}</div>
+      <div id="spDet"><div class="card sub" style="text-align:center;padding:50px 10px">👈 یک گفتگو را از فهرست انتخاب کنید</div></div></div>`;
+  if (SPS.id) await spLoad(true);
+};
+window.spOpen = async id => { SPS.id = id; SPS.last = 0; SPS.msgs = []; $('#spBox').classList.add('det'); document.querySelectorAll('.sp-t').forEach(x => x.classList.remove('on')); await spLoad(true); scrollTo(0, 0); };
+window.spBack = () => { SPS.id = 0; clearInterval(SPS.timer); SPS.timer = null; go('support'); };
+async function spLoad(first) {
+  if (!SPS.id || PAGE !== 'support') return;
+  const r = await act(() => api('GET', `/support/tickets/${SPS.id}?after=${SPS.last}`)); if (!r) return;
+  if (first) { SPS.msgs = []; SPS.last = 0; }
+  r.messages.forEach(m => { if (!SPS.msgs.some(x => x.id === m.id)) SPS.msgs.push(m); SPS.last = Math.max(SPS.last, m.id); });
+  const grew = r.messages.length; SPS.d = r; if (first || grew || !$('#spHead')) spDraw(first || grew);
+  if (!SPS.timer) SPS.timer = setInterval(() => { if (PAGE !== 'support' || !SPS.id) { clearInterval(SPS.timer); SPS.timer = null; return; } spLoad(false).catch(() => {}); }, 8000);
+}
+function spDraw(scroll) {
+  const d = SPS.d, t = d.ticket, u = d.user, q = d.quota, keep = $('#spTxt') ? $('#spTxt').value : '', closed = t.status === 'closed', imgs = SPS.msgs.filter(m => m.image);
+  const box = $('#spMsgs'), pos = box ? box.scrollTop : 0, atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  $('#spDet').innerHTML = `<div id="spHead" class="card"><div class="row" style="margin-bottom:10px"><button class="btn-s" onclick="spBack()">→ فهرست</button><h2 style="margin:0">${t.icon} ${esc(t.category_label)} <span class="sub">#${fa(t.id)}</span></h2><span class="st ${t.status}" style="margin-right:auto">${esc(t.status_label)}</span></div>
+    <div class="sp-user">
+      <div><span>نام نمایشی</span><b>${esc(u.display_name)} ${u.online ? '<i class="dot on"></i>' : ''}${u.banned ? ' <span class="chip bad">مسدود</span>' : ''}</b></div>
+      <div><span>نام کاربری</span><b class="cp ltr" onclick="spCopy('${esc(u.username)}')">${esc(u.username)}</b></div>
+      <div><span>شناسهٔ عددی (UID)</span><b class="cp ltr" onclick="spCopy('${u.uid}')">${u.uid}</b></div>
+      <div><span>رمز عبور</span><b>🔒 رمز ذخیره نمی‌شود (هش)</b><button class="btn-s btn-g" style="margin-top:6px" onclick="spPw(${u.uid})">🔑 تنظیم رمز جدید</button></div>
+      <div><span>سکه / بازی / برد</span><b>${fa(u.coins)} / ${fa(u.games)} / ${fa(u.wins)}</b></div>
+      <div><span>عضویت · آخرین حضور</span><b>${fday(u.created_at)} · ${ago(u.last_seen)}</b></div>
+    </div><div id="spPw"></div>
+    <div class="row" style="margin-top:12px"><span class="sub">وضعیت:</span>${['reviewing', 'waiting', 'answered'].map(s => `<button class="btn-s ${t.status === s ? 'btn-p' : ''}" ${closed ? 'disabled' : ''} onclick="spStatus('${s}')">${SP_ST[s]}</button>`).join('')}
+      ${closed ? `<button class="btn-s btn-g" onclick="spReopen()">↩️ بازکردن مجدد</button>` : `<button class="btn-s btn-d" onclick="spClose()">🔒 بستن گفتگو</button>`}
+      <select style="width:auto" onchange="spPri(this.value)" ${closed ? 'disabled' : ''}>${SP_PRI.map((x, i) => `<option value="${i}" ${t.priority === i ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <button class="btn-s" onclick="ST.users.q='${u.uid}';spUser(${u.uid})">👤 پروفایل کامل</button></div></div>
+    ${imgs.length ? `<div class="card"><h2>🖼️ عکس‌های کاربر (${fa(imgs.length)})</h2><div class="gal">${imgs.map(m => `<img src="${m.image}" onclick="spZoom(${m.id})" alt="">`).join('')}</div></div>` : ''}
+    <div class="card"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">💬 گفتگو</h2><span class="chip ${q.text_used >= q.text_max && q.img_used >= q.img_max ? 'bad' : ''}" style="margin-right:auto">سهمیهٔ این مرحله: پیام ${fa(q.text_used)}/${fa(q.text_max)} · عکس ${fa(q.img_used)}/${fa(q.img_max)}</span></div>
+      <div class="sp-msgs" id="spMsgs">${SPS.msgs.map(m => `<div class="sm ${m.sender}">${m.sender === 'note' ? '<b>📝 یادداشت داخلی (کاربر نمی‌بیند)</b><br>' : ''}${m.image ? `<img src="${m.image}" onclick="spZoom(${m.id})" alt="">` : ''}${m.text ? `<p>${esc(m.text)}</p>` : ''}<small>${spTime(m.at)}</small></div>`).join('')}</div>
+      ${closed ? '<div class="sub" style="text-align:center;padding:8px">این گفتگو بسته شده است.' + (t.rating ? ` امتیاز کاربر: <b style="color:var(--acc)">${'★'.repeat(t.rating)}</b>` : ' هنوز امتیازی ثبت نشده.') + '</div>' : `
+      <div class="qr">${[...(SP_QUICK[t.category] || []), ...SP_ALL].map((x, i) => `<button class="btn-s" data-q="${esc(x)}" onclick="$('#spTxt').value=this.dataset.q;$('#spTxt').focus()">${esc(x.slice(0, 26))}…</button>`).join('')}</div>
+      <textarea id="spTxt" rows="3" placeholder="پاسخ به کاربر…">${esc(keep)}</textarea>
+      <div class="row" style="margin-top:8px"><select id="spNext" style="width:auto"><option value="answered">بعد از ارسال: پاسخ داده شد</option><option value="reviewing">بعد از ارسال: در حال بررسی</option><option value="waiting">بعد از ارسال: منتظر پاسخ کاربر</option></select>
+        <button class="btn-s" onclick="spNote()">📝 یادداشت داخلی</button><button class="btn-p" style="margin-right:auto" onclick="spReply()">ارسال پاسخ ➤</button></div>`}</div>
+    ${d.previous.length ? `<div class="card"><h2>🕘 گفتگوهای قبلی این کاربر</h2><div class="list">${d.previous.map(x => `<div class="it" style="cursor:pointer" onclick="spOpen(${x.id})"><div class="grow"><b>${x.icon} ${esc(x.category_label)}</b><span class="sub">${fday(x.created_at)}${x.rating ? ' · ' + '★'.repeat(x.rating) : ''}</span></div><span class="st ${x.status}">${esc(x.status_label)}</span></div>`).join('')}</div></div>` : ''}`;
+  const nb = $('#spMsgs'); if (nb) nb.scrollTop = scroll || atEnd ? nb.scrollHeight : pos;
+}
+const spReload = async () => { SPS.last = 0; SPS.msgs = []; await spLoad(true); };
+window.spCopy = async v => { try { await navigator.clipboard.writeText(String(v)); toast('کپی شد'); } catch { toast(String(v)); } };
+window.spZoom = id => { const m = SPS.msgs.find(x => x.id === id); if (!m) return; $('#zoom img').src = m.image; $('#zoom').classList.add('on'); };
+window.spUser = uid => { userSheet(uid); };
+window.spReply = async () => { const text = $('#spTxt').value.trim(); if (!text) return toast('متن پاسخ خالی است', 'bad'); const r = await act(() => api('POST', `/support/tickets/${SPS.id}/reply`, { text, status: $('#spNext').value }), 'پاسخ ارسال شد'); if (r) { $('#spTxt').value = ''; await spLoad(false); go('support'); } };
+window.spNote = async () => { const text = $('#spTxt').value.trim(); if (!text) return toast('متن یادداشت خالی است', 'bad'); if (await act(() => api('POST', `/support/tickets/${SPS.id}/note`, { text }), 'یادداشت ثبت شد')) { $('#spTxt').value = ''; await spLoad(false); } };
+window.spStatus = async s => { if (await act(() => api('POST', `/support/tickets/${SPS.id}/status`, { status: s }), 'وضعیت تغییر کرد — کاربر هم می‌بیند')) go('support'); };
+window.spPri = async v => { await act(() => api('POST', `/support/tickets/${SPS.id}/priority`, { priority: +v }), 'اولویت ثبت شد'); };
+window.spClose = async () => { if (!(await confirmBox('گفتگو بسته شود؟ به تاریخچهٔ کاربر منتقل می‌شود و او می‌تواند گفتگوی جدید بسازد.', 'بستن گفتگو'))) return; if (await act(() => api('POST', `/support/tickets/${SPS.id}/status`, { status: 'closed' }), 'گفتگو بسته شد')) { SPS.id = 0; go('support'); } };
+window.spReopen = async () => { if (await act(() => api('POST', `/support/tickets/${SPS.id}/reopen`, {}), 'گفتگو دوباره باز شد')) { SPS.view = 'open'; go('support'); } };
+window.spPw = async uid => {
+  const al = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', pw = [...crypto.getRandomValues(new Uint8Array(10))].map(x => al[x % al.length]).join('');
+  if (!(await confirmBox('رمز جدید برای این کاربر تنظیم شود؟ همهٔ نشست‌های فعلی او خارج می‌شوند.', 'تنظیم رمز'))) return;
+  if (await act(() => api('POST', `/users/${uid}/password`, { password: pw }))) $('#spPw').innerHTML = `<div class="newpw">رمز جدید (فقط همین الان نمایش داده می‌شود): <code>${pw}</code> <button class="btn-s" onclick="spCopy('${pw}')">کپی</button><div class="sub" style="margin-top:4px">آن را برای کاربر در گفتگو بفرستید و از او بخواهید بعد از ورود تغییرش دهد.</div></div>`;
 };
 
 if (TOKEN && BASE) start().catch(() => {});

@@ -376,4 +376,47 @@ await t('کاتالوگ: درخواست‌های بی‌ربط نمی‌خوان
     const r1 = reads.n; await cs.getCatalog(env.DB, { fresh: true }); assert.equal(reads.n, r1 + 1);
   } finally { env.DB.prepare = orig; cs.invalidateCatalogCache(); }
 });
+console.log('— پشتیبانی');
+await t('پشتیبانی: ساخت گفتگو، محدودیت ۲ پیام/۲ عکس، یک گفتگوی فعال، پاسخ ادمین، بستن و تاریخچه', async () => {
+  const U = await regA('SupUser', 'sup_user'), U2 = await regA('SupTwo', 'sup_two'), sup = (m, pth, b, tk = U) => call(m, '/api/support' + pth, { token: tk, body: b });
+  const ov = await sup('GET', '/overview'); assert.equal(ov.status, 200); assert.equal(ov.json.categories.length, 4); assert.equal(ov.json.active, null);
+  assert.equal((await sup('POST', '/tickets', { category: 'bug' })).status, 400);                         // بدون پذیرش قوانین
+  assert.equal((await sup('POST', '/tickets', { category: 'zzz', accepted_rules: true })).status, 400);
+  const c = await sup('POST', '/tickets', { category: 'payment', accepted_rules: true }); assert.equal(c.status, 201); const id = c.json.ticket.id;
+  // هنوز پیامی نیست: تغییر موضوع مجاز و گفتگوی تازه ساخته نمی‌شود
+  const c2 = await sup('POST', '/tickets', { category: 'finance', accepted_rules: true }); assert.equal(c2.status, 200); assert.equal(c2.json.ticket.id, id); assert.equal(c2.json.ticket.category, 'finance');
+  assert.equal((await sup('GET', '/tickets/' + id, null, U2)).status, 404);                              // گفتگوی دیگران
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { text: 'کیر تو این بازی' })).status, 400); // الفاظ رکیک
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { text: 'سلام، خریدم ولی سکه نیامد' })).status, 201);
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { text: 'کد پیگیری: ۱۲۳۴۵' })).status, 201);
+  const third = await sup('POST', `/tickets/${id}/messages`, { text: 'پیام سوم' }); assert.equal(third.status, 429); assert.equal(third.json.error, 'msg_limit');
+  const img = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { image: 'http://x/y.png' })).status, 400);
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { image: img })).status, 201); assert.equal((await sup('POST', `/tickets/${id}/messages`, { image: img })).status, 201);
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { image: img })).status, 429);
+  assert.equal((await sup('POST', '/tickets', { category: 'bug', accepted_rules: true })).status, 409);   // گفتگوی فعال دارد
+  // ادمین
+  const lst = await adm('GET', '/support/tickets'); assert.equal(lst.status, 200); const row = lst.json.tickets.find(x => x.id === id); assert.ok(row && row.awaiting);
+  const det = await adm('GET', '/support/tickets/' + id); assert.equal(det.json.user.username, 'sup_user'); assert.equal(det.json.images, 2); assert.ok(det.json.user.uid > 10000000); assert.ok(det.json.messages.some(m => m.image));
+  assert.equal((await adm('POST', `/support/tickets/${id}/status`, { status: 'reviewing' })).status, 200);
+  assert.equal((await adm('POST', `/support/tickets/${id}/note`, { text: 'یادداشت داخلی' })).status, 200);
+  let g = await sup('GET', '/tickets/' + id); assert.equal(g.json.ticket.status, 'reviewing'); assert.ok(!g.json.messages.some(m => m.sender === 'note'), 'یادداشت داخلی نباید برای کاربر دیده شود');
+  assert.equal(g.json.quota.text_used, 2);
+  assert.equal((await adm('POST', `/support/tickets/${id}/reply`, { text: 'در حال بررسی تراکنش شما هستیم' })).status, 200);
+  assert.equal((await call('GET', '/api/notifications', { token: U })).json.support_unread, 1);
+  g = await sup('GET', '/tickets/' + id); assert.equal(g.json.ticket.status, 'answered'); assert.equal(g.json.quota.text_used, 0); assert.equal(g.json.quota.img_used, 0);   // سهمیه بعد از پاسخ ادمین تازه می‌شود
+  assert.equal((await call('GET', '/api/notifications', { token: U })).json.support_unread, 0);
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { text: 'ممنون، منتظرم' })).status, 201);
+  assert.equal((await sup('GET', '/tickets/' + id)).json.ticket.status, 'new');                           // پیام تازهٔ کاربر: دوباره در صف
+  assert.equal((await sup('POST', `/tickets/${id}/rate`, { stars: 5 })).status, 409);                    // قبل از بسته شدن
+  assert.equal((await adm('POST', `/support/tickets/${id}/status`, { status: 'closed' })).status, 200);
+  assert.equal((await sup('POST', `/tickets/${id}/messages`, { text: 'بعد از بسته شدن' })).status, 409);
+  const ov2 = (await sup('GET', '/overview')).json; assert.equal(ov2.active, null); assert.equal(ov2.history.length, 1);
+  assert.equal((await sup('POST', `/tickets/${id}/rate`, { stars: 4 })).json.rating, 4);
+  // بعد از بسته شدن گفتگوی جدید مجاز است
+  assert.equal((await sup('POST', '/tickets', { category: 'bug', accepted_rules: true })).status, 201);
+  assert.equal((await adm('GET', '/support/tickets?view=closed')).json.tickets.length >= 1, true);
+  assert.equal((await adm('GET', '/support/stats')).status, 200);
+  assert.equal((await call('GET', '/api/admin/support/tickets', { token: U, ip: '5.5.5.5' })).status, 401);   // کاربر عادی به پنل دسترسی ندارد
+});
 console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);

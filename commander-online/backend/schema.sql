@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS user_flags (
 
 -- کاتالوگ قابل ویرایش بازی از پنل ادمین
 CREATE TABLE IF NOT EXISTS game_catalog (kind TEXT NOT NULL, item_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind,item_id));
+
+-- پشتیبانی
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, category TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new',
+  priority INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  last_user_at INTEGER NOT NULL DEFAULT 0, last_admin_at INTEGER NOT NULL DEFAULT 0, closed_at INTEGER NOT NULL DEFAULT 0,
+  user_read INTEGER NOT NULL DEFAULT 0, admin_read INTEGER NOT NULL DEFAULT 0, rating INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_st_acc ON support_tickets(account_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_st_status ON support_tickets(status, updated_at DESC);
+CREATE TABLE IF NOT EXISTS support_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, sender TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+  image TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sm_t ON support_messages(ticket_id, id);

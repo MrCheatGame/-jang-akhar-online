@@ -17,4 +17,4 @@ export const nameKey = s => String(s).normalize('NFKC').replace(/ي/g, 'ی').rep
 export const UID_BASE = 10_000_000;
 export const uidOf = id => id + UID_BASE;
 export const idOfUid = uid => Number(uid) - UID_BASE;
-export async function body(req) { try { const t = await req.text(); if (t.length > 200_000) throw 0; return t ? JSON.parse(t) : {}; } catch { throw new ApiError(400, 'bad_json'); } }
+export async function body(req, max = 200_000) { try { const t = await req.text(); if (t.length > max) throw 0; return t ? JSON.parse(t) : {}; } catch { throw new ApiError(400, 'bad_json'); } }
