@@ -37,9 +37,11 @@ function ensureRoot() {
 }
 function show() { ensureRoot(); root.classList.add('on'); }
 function hide() { if (root) { root.classList.remove('on'); } }
-function setScr(html) { ensureRoot(); const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = html; keep.forEach(k => root.appendChild(k)); }
+const SCR_CACHE = new Map();   // آخرین HTML هر صفحه؛ با «بازگشت» فوراً نشان داده می‌شود و بعد تازه می‌شود
+function scrKey() { const c = S.stack[S.stack.length - 1]; if (!c) return ''; let a = ''; try { a = c.arg == null ? '' : JSON.stringify(c.arg).slice(0, 80); } catch {} return c.name + ':' + a; }
+function setScr(html) { ensureRoot(); try { const k = scrKey(); if (k && html.length < 120000) { SCR_CACHE.set(k, html); if (SCR_CACHE.size > 14) SCR_CACHE.delete(SCR_CACHE.keys().next().value); } } catch {} const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = html; keep.forEach(k => root.appendChild(k)); }
 function go(name, arg) { S.stack.push({ name, arg }); draw(); }
-function back() { if (S.stack.length > 1) { S.stack.pop(); draw(); } else home(); }
+function back() { if (S.stack.length > 1) { S.stack.pop(); const c = SCR_CACHE.get(scrKey()); if (c && root) { clearTimers(); const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = c; keep.forEach(k => root.appendChild(k)); } draw(); } else home(); }
 function home() { S.stack = [{ name: 'home' }]; draw(); }
 function clearTimers() { S.timers.forEach(clearInterval); S.timers = []; if (S.pageCleanup) { try { S.pageCleanup(); } catch {} S.pageCleanup = null; } }
 function every(ms, fn) { const id = setInterval(fn, ms); S.timers.push(id); return id; }

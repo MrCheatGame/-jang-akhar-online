@@ -6728,10 +6728,10 @@ body.turn-busy #endTurnBtn{opacity:.75;pointer-events:none}
 <style id="onl-css">
 #onl{position:fixed;inset:0;z-index:2147483000;direction:rtl;font-family:Tahoma,'Vazirmatn',system-ui,sans-serif;color:#e8eef8;background:radial-gradient(900px 520px at 85% -10%,rgba(251,191,36,.13),transparent 60%),radial-gradient(800px 500px at 0% 105%,rgba(56,189,248,.12),transparent 60%),linear-gradient(180deg,#0c1424,#060a12);overflow:hidden;display:none;-webkit-user-select:none;user-select:none}
 #onl.on{display:block}
-#onl *{box-sizing:border-box;font-family:inherit;-webkit-tap-highlight-color:transparent}
+#onl *{touch-action:manipulation;box-sizing:border-box;font-family:inherit;-webkit-tap-highlight-color:transparent}
 #onl input{-webkit-user-select:text;user-select:text}
 #onl .scr{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
-#onl .scroll{flex:1;overflow-y:auto;padding:14px 14px 90px;-webkit-overflow-scrolling:touch}
+#onl .scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;transform:translateZ(0);padding:14px 14px 90px;-webkit-overflow-scrolling:touch}
 #onl .scroll::-webkit-scrollbar{width:4px}#onl .scroll::-webkit-scrollbar-thumb{background:rgba(148,163,184,.35);border-radius:9px}
 /* نوار بالا */
 #onl .top{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(180deg,rgba(15,23,38,.96),rgba(11,17,28,.9));border-bottom:1px solid rgba(148,163,184,.18);backdrop-filter:blur(8px);z-index:3}
@@ -22165,6 +22165,13 @@ function renderLoop() {
   // وقتی تب در پس‌زمینه است، هیچ پردازش سه‌بعدی/هوش مصنوعی بصری انجام نده.
   // حلقه با بازگشت کاربر از طریق visibilitychange دوباره راه‌اندازی می‌شود.
   if (document.hidden) return;
+  {  // منوی تمام‌صفحهٔ آنلاین باز است و پشتش دیده نمی‌شود؛ رندر سه‌بعدی را متوقف کن تا رابط روان و دکمه‌ها سریع شوند
+    const _o = document.getElementById('onl');
+    if (_o && _o.classList.contains('on')) {
+      if (!window._onlPauseT) window._onlPauseT = setTimeout(() => { window._onlPauseT = 0; scheduleMainRender(); }, 300);
+      return;
+    }
+  }
   const now = performance.now();
   // هنگام پردازش نوبت هوش مصنوعی رندر سنگین سه‌بعدی فقط ~۴ بار در ثانیه تا CPU صرف محاسبه شود
   if (window._turnBusy && now - (window._busyRenderT || 0) < 250) { scheduleMainRender(); return; }
@@ -37614,9 +37621,11 @@ function ensureRoot() {
 }
 function show() { ensureRoot(); root.classList.add('on'); }
 function hide() { if (root) { root.classList.remove('on'); } }
-function setScr(html) { ensureRoot(); const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = html; keep.forEach(k => root.appendChild(k)); }
+const SCR_CACHE = new Map();   // آخرین HTML هر صفحه؛ با «بازگشت» فوراً نشان داده می‌شود و بعد تازه می‌شود
+function scrKey() { const c = S.stack[S.stack.length - 1]; if (!c) return ''; let a = ''; try { a = c.arg == null ? '' : JSON.stringify(c.arg).slice(0, 80); } catch {} return c.name + ':' + a; }
+function setScr(html) { ensureRoot(); try { const k = scrKey(); if (k && html.length < 120000) { SCR_CACHE.set(k, html); if (SCR_CACHE.size > 14) SCR_CACHE.delete(SCR_CACHE.keys().next().value); } } catch {} const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = html; keep.forEach(k => root.appendChild(k)); }
 function go(name, arg) { S.stack.push({ name, arg }); draw(); }
-function back() { if (S.stack.length > 1) { S.stack.pop(); draw(); } else home(); }
+function back() { if (S.stack.length > 1) { S.stack.pop(); const c = SCR_CACHE.get(scrKey()); if (c && root) { clearTimers(); const keep = [...root.querySelectorAll('.toast')]; root.innerHTML = c; keep.forEach(k => root.appendChild(k)); } draw(); } else home(); }
 function home() { S.stack = [{ name: 'home' }]; draw(); }
 function clearTimers() { S.timers.forEach(clearInterval); S.timers = []; if (S.pageCleanup) { try { S.pageCleanup(); } catch {} S.pageCleanup = null; } }
 function every(ms, fn) { const id = setInterval(fn, ms); S.timers.push(id); return id; }
