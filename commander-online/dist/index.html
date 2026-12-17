@@ -15587,7 +15587,16 @@ function stepCameraDamping(dtMs) {
   if (Math.abs(Math.log(camZoomGoal / camZoom)) < 0.00015 && Math.abs(camVel.zm) < 0.0005) { camZoom = camZoomGoal; camVel.zm = 0; }
 }
 
+function _camSanity() {
+  // اگر عددی NaN/بی‌نهایت شود دوربین برای همیشه خراب می‌ماند (صفحهٔ سیاه)؛ اینجا بازیابی می‌شود
+  if (!isFinite(camZoom) || camZoom <= 0) { camZoom = isFinite(camZoomGoal) && camZoomGoal > 0 ? camZoomGoal : 1; camVel.zm = 0; }
+  if (!isFinite(camTarget.x)) { camTarget.x = isFinite(camGoal.x) ? camGoal.x : WORLD_CX; camVel.x = 0; }
+  if (!isFinite(camTarget.z)) { camTarget.z = isFinite(camGoal.z) ? camGoal.z : WORLD_CZ; camVel.z = 0; }
+  if (!isFinite(camVel.x)) camVel.x = 0; if (!isFinite(camVel.z)) camVel.z = 0; if (!isFinite(camVel.zm)) camVel.zm = 0;
+  if (!isFinite(camYaw)) camYaw = 0;
+}
 function updateCameraTransform() {
+  _camSanity();
   const gB = GLB.blendFor(camZoom), bbW = camBounds(1);
   camTarget.x = Math.max(bbW.xLo, Math.min(bbW.xHi, camTarget.x));
   camTarget.z = Math.max(bbW.zLo, Math.min(bbW.zHi, camTarget.z));
@@ -15596,7 +15605,7 @@ function updateCameraTransform() {
   const targetFov = 57 - gB * 7;
   // صفحه‌ی نزدیک پویا: در زوم‌اوت دقت عمق بیشتر می‌شود (جلوگیری از سوسو/z-fighting)
   const targetNear = Math.min(900, Math.max(10, dist * 0.045));
-  const targetFar = 26000 + gB * 32000;
+  const targetFar = Math.max(26000 + gB * 32000, dist * 3 + 14000);   // دوربین هرچه دورتر، صفحهٔ دور هم دورتر (قطع نشدن کره)
   if (Math.abs(perspCamera.fov - targetFov) > 0.0005 || Math.abs(perspCamera.near - targetNear) > perspCamera.near * 0.04 || Math.abs(perspCamera.far - targetFar) > 1) {
     perspCamera.fov = targetFov;
     perspCamera.near = targetNear;
@@ -22174,6 +22183,13 @@ function renderLoop() {
   const _sceneIdle = (window._shN - (window._camMoveN || 0)) > 20;
   stepCameraDamping(frameMs);
   updateCameraTransform();
+  {  // زوم‌اوت زیاد: وضوح رندر روی گوشی کم می‌شود تا کارت گرافیک فشار نیاید (با فاصلهٔ اطمینان تا لرزش نکند)
+    const want = camZoom < 0.28 ? 1.0 : (camZoom > 0.36 ? 0 : (window._zoomPRCap || 0));
+    if ((window._zoomPRCap || 0) !== want && typeof applyGraphicsSettings === 'function') {
+      window._zoomPRCap = want || 0;
+      try { applyGraphicsSettings(); } catch (e) { console.error('[zoomPR]', e); }
+    }
+  }
   // زوم‌اوت: سایه‌ها ریزند و پاس سایه همهٔ موجودیت‌ها را دوباره رسم می‌کند؛ پس خیلی کم‌تر به‌روز می‌شود
   const _zoFar = camZoom < 0.30;
   const _shadowTick = _zoFar ? (window._shN % (GLB.b > 0.6 ? 30 : 12) === 0) : (_sceneIdle ? ((window._shN & 3) === 0) : (window._shN % 3 === 0));
@@ -41825,6 +41841,10 @@ try{
     perspCamera.position.set(lookX + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, lookZ + Math.cos(yaw) * Math.cos(pitch) * dist);
     perspCamera.lookAt(lookX, 0, lookZ);
     GLB.camPos.copy(perspCamera.position);
+    if (scale > 1.001) {   // موقع پرواز فاصله بیشتر می‌شود؛ صفحهٔ دور باید همراهش بزرگ شود
+      const needFar = dist * 3 + 14000;
+      if (perspCamera.far < needFar) { perspCamera.far = needFar; perspCamera.updateProjectionMatrix(); }
+    }
   }
 
   /* ---------- 4) پرچم‌های موج‌دار واقعی (تغییر شکل در GPU) ---------- */
