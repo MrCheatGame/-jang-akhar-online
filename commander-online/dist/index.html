@@ -22111,6 +22111,16 @@ function focusCameraOnHex(q, r, zoomTo) {
 // ---- حذف هوشمند موجودیت‌ها (شهر/تأسیسات/یگان/ناوگان) بیرون از دید دوربین
 // هر موجودیت یک مدل چندمشی است؛ بدون این کار سه‌جی‌اس برای هزاران مش بیرون از قاب هم ماتریس را به‌روز می‌کرد و صحنه/سایه را می‌پیمود.
 // فقط وقتی مرکز موجودیت با حاشیهٔ بزرگ (برای سایهٔ اشیای کنار قاب) بیرون از هرم دید باشد پنهان می‌شود؛ ظاهر تصویر تغییری نمی‌کند.
+// زوم‌اوت شدید: شهرهای معمولی چند پیکسل‌اند ولی هرکدام ~۱۱ هزار مثلث دارند (جمعاً چند میلیون مثلث → قفل شدن GPU گوشی و صفحهٔ سیاه). فقط پایتخت‌ها رسم می‌شوند.
+let _capSet = null, _capSetT = 0;
+function _isCapitalMesh(c) {
+  const now = performance.now();
+  if (!_capSet || now - _capSetT > 2000) {
+    _capSet = new Set(); _capSetT = now;
+    try { for (const city of Object.values(gameState.cities || {})) if (city.capital) { const p = hexToPixel(city.q, city.r); _capSet.add(Math.round(p.x) + ',' + Math.round(p.y)); } } catch (e) {}
+  }
+  return _capSet.has(Math.round(c.position.x) + ',' + Math.round(c.position.z));
+}
 const _cullBend = new THREE.Vector3(), _cullFr = new THREE.Frustum(), _cullM = new THREE.Matrix4(), _cullSp = new THREE.Sphere(), _noopUMW = function () { };
 function cullEntityGroups() {
   try {
@@ -22122,15 +22132,16 @@ function cullEntityGroups() {
       const G = groups[gi], ch = G.children;
       if (G.position.x || G.position.y || G.position.z || G.scale.x !== 1 || G.rotation.y) continue;
       // زوم‌اوت شدید: بندر/تأسیسات/یگان‌ها چند پیکسل‌اند؛ رسم‌شان (و سایه‌شان) حذف می‌شود
-      const farHide = gi >= 1 && camZoom < 0.22;
+      const farHide = (gi >= 1 && camZoom < 0.3) || (gi === 0 && camZoom < 0.09);
+      const farCity = gi === 0 && camZoom < 0.24;
       for (let i = 0; i < ch.length; i++) {
         const c = ch[i];
         _cullSp.center.copy(c.position); _cullSp.radius = 420;
         let inView;
         if (GLB.b > 0.002) {          // نقشه‌ی کروی: مرکز خم‌شده + پشت افق نبودن
           _cullBend.copy(c.position); GLB.bend(_cullBend); _cullSp.center.copy(_cullBend);
-          inView = !farHide && GLB.facing(_cullBend) && _cullFr.intersectsSphere(_cullSp);
-        } else inView = !farHide && _cullFr.intersectsSphere(_cullSp);
+          inView = !farHide && !(farCity && !_isCapitalMesh(c)) && GLB.facing(_cullBend) && _cullFr.intersectsSphere(_cullSp);
+        } else inView = !farHide && !(farCity && !_isCapitalMesh(c)) && _cullFr.intersectsSphere(_cullSp);
         if (!inView) {
           if (!c.__culled) { c.__culled = true; c.__wasVisible = c.visible; c.visible = false; c.updateMatrixWorld = _noopUMW; }
         } else if (c.__culled) {
@@ -22192,7 +22203,8 @@ function renderLoop() {
   }
   // زوم‌اوت: سایه‌ها ریزند و پاس سایه همهٔ موجودیت‌ها را دوباره رسم می‌کند؛ پس خیلی کم‌تر به‌روز می‌شود
   const _zoFar = camZoom < 0.30;
-  const _shadowTick = _zoFar ? (window._shN % (GLB.b > 0.6 ? 30 : 12) === 0) : (_sceneIdle ? ((window._shN & 3) === 0) : (window._shN % 3 === 0));
+  const _shadowTick = _zoFar ? false :   // زوم‌اوت: پاس سایه چند میلیون مثلث را دوباره رسم می‌کرد و سایه‌ها در این فاصله دیده نمی‌شوند
+     (_sceneIdle ? ((window._shN & 3) === 0) : (window._shN % 3 === 0));
 
   // Overhead moving clouds: visible on overview/medium zoom, fade smoothly on close zoom
   const cloudsEnabled = typeof SETTINGS === 'undefined' ? true : !!SETTINGS.clouds;
