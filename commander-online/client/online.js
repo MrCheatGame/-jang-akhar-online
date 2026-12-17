@@ -5,6 +5,7 @@
 'use strict';
 if (window.__onl) return; window.__onl = 1;
 const API = (window.ONLINE_API_BASE || 'https://jang-akhar-online.ironbooy8668.workers.dev').replace(/\/$/, '');
+const RATE_PKG = window.ONLINE_APP_PACKAGE || 'ir.farmande_word';   // شناسهٔ بستهٔ برنامه در مایکت
 const RATE_URL = window.ONLINE_RATE_URL || '';
 const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 const fa = n => Math.round(Number(n) || 0).toLocaleString('fa-IR');
@@ -425,7 +426,13 @@ const A = {
   scZoom(d) { const src = SC.imgs[d.id]; if (!src) return; const z = document.createElement('div'); z.className = 'sup-zoom'; z.innerHTML = `<img src="${src}" alt=""><button>✕</button>`; z.onclick = () => z.remove(); root.appendChild(z); },
   async scRate(d) { await api('POST', `/api/support/tickets/${SC.id}/rate`, { stars: +d.s }); toast('🙏 ممنون از امتیاز شما', 'good'); await scPull(false); SC.ticket.rating = +d.s; scComp(); },
   scNew() { S.stack = [{ name: 'home' }, { name: 'support' }]; draw(); },
-  rate() { if (RATE_URL) window.open(RATE_URL, '_blank'); else toast('⭐ پیوند امتیازدهی مایکت هنوز تنظیم نشده است'); },
+  rate() {   // باز کردن صفحهٔ نظر/امتیاز برنامه در مایکت؛ اگر مایکت نصب نبود یا WebView لینک را نبست، صفحهٔ وب مایکت باز می‌شود
+    const web = RATE_URL || ('https://myket.ir/app/' + RATE_PKG);
+    let left = false; const onHide = () => { if (document.hidden) left = true; };
+    document.addEventListener('visibilitychange', onHide);
+    try { location.href = 'myket://comment?id=' + encodeURIComponent(RATE_PKG); } catch { left = false; }
+    setTimeout(() => { document.removeEventListener('visibilitychange', onHide); if (!left) window.open(web, '_blank'); }, 1600);
+  },
   async logout() { try { await api('POST', '/api/logout'); } catch {} logoutLocal(); },
   exit() { leaveMatchUi(); clearTimers(); hide(); if (S.played) location.reload(); },
   authTab: d => V.auth(d.t),
