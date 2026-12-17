@@ -38513,12 +38513,13 @@ async function bootAfterAuth(skipLoading) {
   clearInterval(syncTimer); syncTimer = setInterval(() => { if (S.token) syncMe().catch(() => {}); }, 20000);
 }
 async function enter() {
-  show(); checkMyketUpdate();
+  show();
   if (!S.token) return V.auth('create');
   loadingScr('در حال بررسی نشست…');
   try { await bootAfterAuth(true); } catch (e) { if (e.code === 'network') { setScr(`<div class="scr"><div class="center"><div style="font-size:50px">📡</div><div>${esc(e.message)}</div><button class="btn" onclick="__onlEnter()">تلاش دوباره</button></div></div>`); } else V.auth('login'); }
 }
 window.__onlEnter = enter;
+checkMyketUpdate();   // با هر بار باز شدن بازی (نه فقط بخش آنلاین) بررسی نسخهٔ جدید مایکت
 function hook() {
   const on = document.getElementById('mmOnline'); if (!on) return;
   on.className = 'mm-card mm-off'; on.removeAttribute('aria-disabled');
