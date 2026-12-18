@@ -119,7 +119,7 @@ public class MyketPayBridge {
 
     /** از onActivityResult صدا زده شود. true یعنی نتیجه مال پرداخت بوده */
     public boolean handleActivityResult(int requestCode, int resultCode, android.content.Intent data) {
-        return helper != null && helper.handleActivityResult(requestCode, resultCode, data);
+        return false;   // کتابخانهٔ مایکت ۱.۶ نتیجه را خودش مدیریت می‌کند
     }
 
     public void dispose() {
