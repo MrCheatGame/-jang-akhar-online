@@ -237,3 +237,31 @@
 #onl .stars{color:#fbbf24;font-size:22px;letter-spacing:2px}#onl .stars button{background:none;border:0;color:#fbbf24;font-size:26px;padding:0 2px;cursor:pointer}#onl .stars button:hover{transform:scale(1.25)}
 #onl .sup-zoom{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:12px}#onl .sup-zoom img{max-width:100%;max-height:100%;border-radius:12px}
 #onl .sup-zoom button{position:absolute;top:14px;left:14px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px}
+
+/* سکهٔ طلایی (SVG): لبهٔ برجسته، حلقهٔ نقطه‌چین، ستارهٔ حکاکی‌شده و بازتاب نور */
+#onl{--coin:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22r%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23fff6c0%22/%3E%3Cstop offset=%22.45%22 stop-color=%22%23f2b61d%22/%3E%3Cstop offset=%221%22 stop-color=%22%238a5206%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22r2%22 x1=%221%22 y1=%221%22 x2=%220%22 y2=%220%22%3E%3Cstop offset=%220%22 stop-color=%22%23fff0a0%22/%3E%3Cstop offset=%22.5%22 stop-color=%22%23d99a10%22/%3E%3Cstop offset=%221%22 stop-color=%22%237a4905%22/%3E%3C/linearGradient%3E%3CradialGradient id=%22f%22 cx=%22.36%22 cy=%22.3%22 r=%22.85%22%3E%3Cstop offset=%220%22 stop-color=%22%23fff8c9%22/%3E%3Cstop offset=%22.35%22 stop-color=%22%23fbd24a%22/%3E%3Cstop offset=%22.75%22 stop-color=%22%23e29f12%22/%3E%3Cstop offset=%221%22 stop-color=%22%23b9740a%22/%3E%3C/radialGradient%3E%3ClinearGradient id=%22s%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%23fffbe0%22/%3E%3Cstop offset=%221%22 stop-color=%22%23f0b21c%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2230.5%22 fill=%22url(%23r)%22 stroke=%22%236f4304%22 stroke-width=%221%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2227.6%22 fill=%22none%22 stroke=%22%237a4905%22 stroke-opacity=%22.5%22 stroke-width=%221.3%22 stroke-dasharray=%221.3 2.3%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2223.6%22 fill=%22url(%23f)%22 stroke=%22url(%23r2)%22 stroke-width=%222%22/%3E%3Cpolygon points=%2232.00,19.70 35.29,28.67 44.84,29.03 37.33,34.93 39.94,44.12 32.00,38.80 24.06,44.12 26.67,34.93 19.16,29.03 28.71,28.67%22 fill=%22%23a9690a%22 opacity=%22.75%22/%3E%3Cpolygon points=%2232.00,18.50 35.29,27.47 44.84,27.83 37.33,33.73 39.94,42.92 32.00,37.60 24.06,42.92 26.67,33.73 19.16,27.83 28.71,27.47%22 fill=%22url(%23s)%22 stroke=%22%23c4870f%22 stroke-width=%22.7%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M14.5 24.5 A19.5 19.5 0 0 1 30 12.8%22 fill=%22none%22 stroke=%22%23fff%22 stroke-opacity=%22.7%22 stroke-width=%222.4%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2250.3%22 cy=%2214.3%22 r=%221.5%22 fill=%22%23fff%22 opacity=%22.9%22/%3E%3C/svg%3E")}
+#onl .cn{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.26em;background:var(--coin) center/contain no-repeat;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+#onl .coin i{font-size:0;width:24px;height:24px;border-radius:0;background:var(--coin) center/contain no-repeat;box-shadow:none;filter:drop-shadow(0 0 6px rgba(251,191,36,.55))}
+#onl .pack .big{width:54px;height:54px;margin:0 auto 4px;font-size:0;background:var(--coin) center/contain no-repeat;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5)) drop-shadow(0 0 12px rgba(251,191,36,.5));animation:onlCoinFloat 3.2s ease-in-out infinite}
+@keyframes onlCoinFloat{0%,100%{transform:translateY(0) rotateY(0)}50%{transform:translateY(-3px) rotateY(14deg)}}
+
+/* فاکتور مایکت */
+#onl .tx-inv{width:100%;text-align:right;font:inherit;color:inherit;background:linear-gradient(90deg,rgba(37,99,235,.10),transparent 70%);border:0;border-radius:12px;cursor:pointer}
+#onl .tx-inv:active{background:rgba(37,99,235,.2)}
+#onl .invchip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:5px;font-size:11px}
+#onl .invchip span{background:#1d4ed8;color:#fff;padding:2px 8px;border-radius:99px;font-weight:700}
+#onl .invchip code,#onl .inv code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px;direction:ltr;unicode-bidi:isolate}
+#onl .invchip code{color:#93c5fd;font-size:11px}
+#onl .inv{border-radius:20px;padding:16px;background:linear-gradient(180deg,#14203a,#0b1324);border:1px solid rgba(96,165,250,.35);box-shadow:0 10px 30px rgba(0,0,0,.4);position:relative;overflow:hidden}
+#onl .inv::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,#2563eb,#38bdf8,#22c55e)}
+#onl .inv-top{display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
+#onl .inv-logo{background:linear-gradient(135deg,#2563eb,#38bdf8);color:#fff;font-weight:900;padding:5px 16px;border-radius:10px;font-size:15px;letter-spacing:.3px}
+#onl .inv-ok{color:#86efac;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.4);padding:4px 12px;border-radius:99px;font-weight:800;font-size:12px}
+#onl .inv-amt{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0 14px}
+#onl .inv-amt b{font-size:34px;color:#fde68a;text-shadow:0 0 18px rgba(251,191,36,.4)}#onl .inv-amt span{color:#cbd5e1}
+#onl .inv-code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.8);border:1px dashed rgba(96,165,250,.55);border-radius:14px;padding:10px 12px}
+#onl .inv-code small{width:100%;color:#94a3b8}#onl .inv-code code{flex:1;font-size:17px;font-weight:900;color:#bfdbfe}
+#onl .inv-sep{height:0;border-top:1px dashed rgba(148,163,184,.35);margin:14px -6px}
+#onl .inv-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13.5px;border-bottom:1px solid rgba(148,163,184,.1)}
+#onl .inv-row span{color:#94a3b8}#onl .inv-row b.g{color:#86efac}
+#onl .inv-note{margin:12px 0;color:#94a3b8;font-size:12px;text-align:center}

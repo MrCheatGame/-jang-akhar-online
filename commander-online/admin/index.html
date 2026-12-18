@@ -168,7 +168,7 @@ const fa = n => Number(n || 0).toLocaleString('fa-IR');
 const fdate = t => t ? new Date(t).toLocaleString('fa-IR-u-ca-persian', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const fday = t => t ? new Date(t).toLocaleDateString('fa-IR-u-ca-persian', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const ago = t => { if (!t) return 'هرگز'; const s = (Date.now() - t) / 1000; return s < 90 ? 'همین الان' : s < 3600 ? fa(Math.floor(s / 60)) + ' دقیقه پیش' : s < 86400 ? fa(Math.floor(s / 3600)) + ' ساعت پیش' : fa(Math.floor(s / 86400)) + ' روز پیش'; };
-let SUPW = 0, BASE = localStorage.getItem('adm_base') || (location.protocol.startsWith('http') ? location.origin : ''), TOKEN = sessionStorage.getItem('adm_tok') || '', CAT = null, PAGE = 'dash', ST = { users: { q: '', page: 0, sort: 'new', filter: '' } };
+let SUPW = 0, BASE = localStorage.getItem('adm_base') || (location.protocol.startsWith('http') ? location.origin : ''), TOKEN = sessionStorage.getItem('adm_tok') || '', CAT = null, PAGE = 'dash', ST = { users: { q: '', page: 0, sort: 'new', filter: '' }, orders: { q: '', page: 0 } };
 
 function toast(t, k = 'ok') { const d = document.createElement('div'); d.className = k; d.textContent = t; $('#toast').appendChild(d); setTimeout(() => d.remove(), 2800); }
 async function api(method, path, body) {
@@ -197,7 +197,7 @@ async function doLogin() {
 $('#lgo').onclick = doLogin; $('#lkey').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 function logout(silent) { TOKEN = ''; sessionStorage.removeItem('adm_tok'); $('#app').classList.add('hide'); $('#bnav').classList.add('hide'); $('#login').classList.remove('hide'); if (!silent) toast('خارج شدید'); }
 
-const NAV = [['dash', '📊', 'داشبورد'], ['users', '👥', 'کاربران'], ['support', '🎧', 'پشتیبانی'], ['gifts', '🎁', 'کد هدیه'], ['eco', '💰', 'اقتصاد'], ['matches', '⚔️', 'بازی‌ها'], ['server', '🛠️', 'سرور'], ['log', '📜', 'گزارش']];
+const NAV = [['dash', '📊', 'داشبورد'], ['users', '👥', 'کاربران'], ['support', '🎧', 'پشتیبانی'], ['orders', '🧾', 'سفارش‌ها'], ['gifts', '🎁', 'کد هدیه'], ['eco', '💰', 'اقتصاد'], ['matches', '⚔️', 'بازی‌ها'], ['server', '🛠️', 'سرور'], ['log', '📜', 'گزارش']];
 function drawNav() {
   const bd = id => id === 'support' && SUPW ? `<b class="nb">${fa(SUPW)}</b>` : '';
   const b = NAV.map(([id, ic, t]) => `<button class="nav ${PAGE === id ? 'on' : ''}" data-p="${id}"><span class="ic">${ic}</span>${t}${bd(id)}</button>`).join('');
@@ -300,6 +300,32 @@ async function userSheet(uid) {
 
 /* ---------- کد هدیه ---------- */
 let GR = [];
+/* ---------- سفارش‌های خرید سکه (مایکت) ---------- */
+V.orders = async () => {
+  const o = ST.orders;
+  $('#main').innerHTML = head('سفارش‌ها', 'خریدهای سکه از مایکت؛ جستجو با کد سفارش، نام کاربری، شناسهٔ عددی یا شناسهٔ پرداخت') + `<div class="card"><div class="row"><input class="grow" id="oq" placeholder="🔍 کد سفارش (MK-…)، نام کاربری، UID یا شناسهٔ پرداخت" value="${esc(o.q)}"></div></div><div id="ol"></div>`;
+  let tm; $('#oq').oninput = e => { o.q = e.target.value.trim(); o.page = 0; clearTimeout(tm); tm = setTimeout(load, 350); };
+  async function load() {
+    const r = await api('GET', `/orders?q=${encodeURIComponent(o.q)}&page=${o.page}`);
+    $('#ol').innerHTML = `<div class="sub" style="margin:0 4px 8px">${fa(r.total)} سفارش${o.q ? '' : ` · کل فروش: ${fa(r.stats.coins)} سکه در ${fa(r.stats.orders)} سفارش`}</div>
+    <div class="card">${r.items.length ? `<div class="list">${r.items.map(x => `<div class="it" style="cursor:pointer" data-o="${x.id}"><div class="av">🧾</div><div class="grow"><b class="ltr" style="direction:ltr;unicode-bidi:isolate">${esc(x.order_code)}</b> <span class="chip ${x.status === 'credited' ? 'ok' : 'bad'}">${x.status === 'credited' ? 'واریز شد' : esc(x.status)}</span><span class="sub">${esc(x.display_name)} · @${esc(x.username)} · UID ${x.uid}</span><span class="sub">${esc(x.sku)} · ${fdate(x.created_at)}</span></div><div style="text-align:left"><b>🪙 ${fa(x.coins)}</b>${x.price_toman != null ? `<div class="sub">${fa(x.price_toman)} تومان</div>` : ''}</div></div>`).join('')}</div>` : '<div class="sub" style="padding:18px;text-align:center">سفارشی پیدا نشد.</div>'}</div>
+    ${r.pages > 1 ? `<div class="row" style="justify-content:center"><button ${o.page ? '' : 'disabled'} id="op">قبلی</button><span class="sub">صفحه ${fa(o.page + 1)} از ${fa(r.pages)}</span><button ${o.page + 1 < r.pages ? '' : 'disabled'} id="on">بعدی</button></div>` : ''}`;
+    document.querySelectorAll('[data-o]').forEach(x => x.onclick = () => orderSheet(x.dataset.o));
+    if ($('#op')) { $('#op').onclick = () => { o.page--; load(); }; $('#on').onclick = () => { o.page++; load(); }; }
+  }
+  await load();
+};
+async function orderSheet(id) {
+  const r = await act(() => api('GET', '/orders/' + id)); if (!r) return; const v = r.invoice, a = r.account;
+  openSheet(`<div class="sh-h"><div class="av">🧾</div><h2><span class="ltr" style="direction:ltr;unicode-bidi:isolate;display:block;text-align:right">${esc(v.order_code)}</span><span class="sub">فاکتور خرید ${esc(v.provider_name)}</span></h2><button onclick="closeSheet()">✕</button></div>
+  <div class="row" style="margin-bottom:10px"><span class="chip ${v.status === 'credited' ? 'ok' : 'bad'}">${v.status === 'credited' ? '✓ واریز شد' : esc(v.status)}</span><span class="chip acc">🪙 ${fa(v.coins)}</span>${v.price_toman != null ? `<span class="chip">${fa(v.price_toman)} تومان</span>` : ''}</div>
+  <div class="kv"><span>محصول</span><b>${esc(v.title)} · ${esc(v.sku)}</b><span>سکهٔ بسته / هدیه</span><b>${fa(v.base)} / ${fa(v.bonus)}</b><span>جمع واریزی</span><b>${fa(v.coins)}</b><span>تاریخ</span><b>${fdate(v.created_at)}</b><span>موجودی بعد از خرید</span><b>${v.balance_after != null ? fa(v.balance_after) : '—'}</b><span>توکن خرید (مایکت)</span><b class="ltr" style="direction:ltr;word-break:break-all;text-align:right">${esc(v.token)}</b></div>
+  <div class="card" style="margin-top:14px"><h2>👤 حساب خریدار</h2><div class="kv"><span>نام نمایشی</span><b>${esc(a.display_name)}</b><span>نام کاربری</span><b class="ltr" style="direction:ltr;text-align:right">@${esc(a.username)}</b><span>شناسهٔ عددی</span><b>${a.uid}</b><span>موجودی فعلی</span><b>${fa(a.coins)}</b><span>وضعیت</span><b>${a.banned ? '⛔ مسدود' : 'فعال'}</b></div>
+  <div class="row" style="margin-top:10px"><button class="grow" id="oAcc">👥 باز کردن حساب کاربر</button><button class="grow" id="oCopy">📋 کپی کد سفارش</button></div></div>
+  ${r.others.length ? `<div class="card" style="margin-top:12px"><h2>سایر خریدهای این حساب</h2><div class="list">${r.others.map(x => `<div class="it"><div class="grow"><b class="ltr" style="direction:ltr;unicode-bidi:isolate">${esc(x.order_code || '—')}</b><span class="sub">${esc(x.sku)} · ${fdate(x.created_at)}</span></div><b>🪙 ${fa(x.coins)}</b></div>`).join('')}</div></div>` : ''}`);
+  $('#oCopy').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(v.order_code) : Promise.reject()).then(() => toast('کد سفارش کپی شد')).catch(() => toast(v.order_code)); };
+  $('#oAcc').onclick = () => userSheet(a.uid);
+}
 V.gifts = async () => {
   const r = await api('GET', '/gifts'); GR = [];
   $('#main').innerHTML = head('کدهای هدیه', 'کدها فقط روی سرور ذخیره می‌شوند؛ هر حساب هر کد را یک‌بار می‌تواند استفاده کند') +

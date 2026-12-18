@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS owned_items (
 );
 CREATE TABLE IF NOT EXISTS iap_orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, provider TEXT NOT NULL, sku TEXT NOT NULL,
-  token TEXT NOT NULL, coins INTEGER NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, raw TEXT,
+  token TEXT NOT NULL, coins INTEGER NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, raw TEXT, order_code TEXT,
   UNIQUE (provider, token)
 );
 CREATE TABLE IF NOT EXISTS friends (

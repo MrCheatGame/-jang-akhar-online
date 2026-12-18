@@ -193,7 +193,7 @@ V.account = async function () {
   setScr(`<div class="scr">${header('👤 حساب کاربری')}<div class="scroll">
     <div class="hero"><div class="fl">🎖️</div><div class="ttl" style="font-size:24px;margin-top:6px">${nm(S.me.uid, S.me.display_name)}</div><div class="sub">نام کاربری: ${esc(S.me.username)}</div></div>
     <div class="card"><div class="sub" style="margin-bottom:6px">شناسهٔ عددی (UID)</div><div class="uidbox"><span id="uidTxt">${S.me.uid}</span><button class="btn sm sec" data-a="copyUid">📋 کپی</button></div></div>
-    <div class="statg"><div class="stat"><span class="sub">موجودی سکه</span><b style="color:#fde68a">🪙 ${fa(S.me.coins)}</b></div><div class="stat"><span class="sub">بازی‌ها</span><b>${fa(st.games)}</b></div>
+    <div class="statg"><div class="stat"><span class="sub">موجودی سکه</span><b style="color:#fde68a"><i class="cn"></i> ${fa(S.me.coins)}</b></div><div class="stat"><span class="sub">بازی‌ها</span><b>${fa(st.games)}</b></div>
       <div class="stat"><span class="sub">تعداد برد</span><b style="color:#4ade80">${fa(st.wins)}</b></div><div class="stat"><span class="sub">تعداد باخت</span><b style="color:#f87171">${fa(st.losses)}</b></div></div>
     <div class="card" style="margin-top:12px"><h3>📊 جزئیات</h3><div class="item"><span class="grow">درصد برد</span><b>${fa(wr)}٪</b></div><div class="item"><span class="grow">دوئل (برد / باخت)</span><b>${fa(st.duel_wins)} / ${fa(st.duel_losses)}</b></div><div class="item"><span class="grow">تیمی (برد / باخت)</span><b>${fa(st.team_wins)} / ${fa(st.team_losses)}</b></div><div class="item"><span class="grow">کشورها/یگان‌های خریداری‌شده</span><b>${fa(S.me.owned.length)}</b></div></div></div></div>`);
 };
@@ -237,9 +237,32 @@ async function saveSettings(patch) { const r = await api('PUT', '/api/me/setting
 /* ---------- تراکنش‌ها ---------- */
 V.tx = async function () {
   const r = await api('GET', '/api/transactions?limit=30'); let next = r.next; const kindIc = { purchase: '🛒', iap: '💳', bonus: '🎁', match_win: '🏆', alliance: '🏰', gift: '🎁', dev: '🧪' };
-  const row = t => `<div class="tx"><span style="font-size:22px">${kindIc[t.kind] || '🪙'}</span><div class="grow"><div style="font-weight:700;font-size:13.5px">${esc(t.title)}</div><div class="sub">${new Date(t.created_at).toLocaleString('fa-IR')} · موجودی بعد: ${fa(t.balance_after)}</div></div><span class="amt ${t.amount > 0 ? 'p' : 'n'}">${t.amount > 0 ? '+' : ''}${fa(t.amount)}</span></div>`;
+  const row = t => t.kind === 'iap' && t.invoice ? `<button class="tx tx-inv" data-a="invoice" data-tx="${t.id}" data-code="${esc(t.order_code || '')}"><span style="font-size:22px">${kindIc.iap}</span><div class="grow"><div style="font-weight:700;font-size:13.5px">${esc((t.title || '').replace(/\s*·\s*MK-[A-Z0-9-]+\s*$/, ''))}</div><div class="sub">${new Date(t.created_at).toLocaleString('fa-IR')} · موجودی بعد: ${fa(t.balance_after)}</div><div class="invchip"><span>🧾 فاکتور مایکت</span>${t.order_code ? `<code>${esc(t.order_code)}</code>` : ''}</div></div><span class="amt p">+${fa(t.amount)}</span></button>` : `<div class="tx"><span style="font-size:22px">${kindIc[t.kind] || '<i class="cn"></i>'}</span><div class="grow"><div style="font-weight:700;font-size:13.5px">${esc(t.title)}</div><div class="sub">${new Date(t.created_at).toLocaleString('fa-IR')} · موجودی بعد: ${fa(t.balance_after)}</div></div><span class="amt ${t.amount > 0 ? 'p' : 'n'}">${t.amount > 0 ? '+' : ''}${fa(t.amount)}</span></div>`;
   setScr(`<div class="scr">${header('🧾 تراکنش‌ها')}<div class="scroll"><div class="card" id="txList">${r.items.length ? r.items.map(row).join('') : '<div class="sub">هنوز تراکنشی ثبت نشده.</div>'}</div><button class="btn sec wide" id="txMore" data-a="txMore" ${next ? '' : 'style="display:none"'}>نمایش بیشتر</button></div></div>`);
   S.txNext = next; S.txRow = row;
+};
+
+/* ---------- فاکتور خرید مایکت ---------- */
+V.invoice = async function (d) {
+  const r = await api('GET', d.code ? '/api/orders/' + encodeURIComponent(d.code) : '/api/orders/tx/' + d.tx); const v = r.invoice;
+  const row = (k, val, cls = '') => `<div class="inv-row"><span>${k}</span><b class="${cls}">${val}</b></div>`;
+  setScr(`<div class="scr">${header('🧾 فاکتور خرید')}<div class="scroll"><div class="inv">
+    <div class="inv-top"><div class="inv-logo">مایکت</div><div class="inv-ok">✓ پرداخت موفق</div></div>
+    <div class="inv-amt"><i class="cn" style="width:46px;height:46px"></i><b>${fa(v.coins)}</b><span>سکه</span></div>
+    <div class="inv-code"><small>کد سفارش</small><code id="invCode">${esc(v.order_code)}</code><button class="btn sec sm" data-a="copyOrder" data-code="${esc(v.order_code)}">📋 کپی</button></div>
+    <div class="inv-sep"></div>
+    ${row('محصول', esc(v.title) + ' · ' + esc(v.sku))}
+    ${row('درگاه پرداخت', esc(v.provider_name))}
+    ${row('سکهٔ بسته', fa(v.base))}${v.bonus ? row('هدیهٔ بسته', '+' + fa(v.bonus), 'g') : ''}
+    ${row('جمع سکهٔ واریزی', fa(v.coins), 'g')}
+    ${v.price_toman != null ? row('مبلغ', fa(v.price_toman) + ' تومان') : ''}
+    ${row('تاریخ و ساعت', new Date(v.created_at).toLocaleString('fa-IR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))}
+    ${v.balance_after != null ? row('موجودی بعد از خرید', fa(v.balance_after)) : ''}
+    ${row('وضعیت', v.status === 'credited' ? '<span class="badge b-free">واریز شد</span>' : esc(v.status))}
+    ${row('شناسهٔ پرداخت', '<code style="direction:ltr;unicode-bidi:isolate">' + esc(v.token_hint) + '</code>')}
+    <div class="inv-note">برای پیگیری، پشتیبانی کد سفارش را از شما می‌خواهد.</div>
+    <button class="btn wide" data-a="invSupport">🎧 مشکل در این خرید؟ پیام به پشتیبانی</button>
+  </div></div></div>`);
 };
 
 /* ---------- فروشگاه ---------- */
@@ -274,11 +297,11 @@ V.shop = async function (arg) {
   } else if (tab === 'coins') {
     const on = S.cat.iap_enabled;
     body = `${on ? '' : '<div class="err" style="border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.1);color:#fde68a">💳 پرداخت درون‌برنامه‌ای مایکت هنوز متصل نشده است؛ این صفحه پیش‌نمایش طرح نهایی است.</div>'}
-    <div class="packs">${S.cat.packs.map(p => `<div class="pack">${p.tag ? `<span class="ribbon">${esc(p.tag)}</span>` : ''}<div class="big">🪙</div><b>${fa(p.coins)}</b>${p.bonus ? `<div class="badge b-free">+${fa(p.bonus)} هدیه</div>` : '<div style="height:20px"></div>'}<div class="sub" style="margin:8px 0">${fa(p.priceToman)} تومان</div><button class="btn wide sm" data-a="buyCoins" data-sku="${p.sku}">خرید</button></div>`).join('')}</div>`;
+    <div class="packs">${S.cat.packs.map(p => `<div class="pack">${p.tag ? `<span class="ribbon">${esc(p.tag)}</span>` : ''}<div class="big"></div><b>${fa(p.coins)}</b>${p.bonus ? `<div class="badge b-free">+${fa(p.bonus)} هدیه</div>` : '<div style="height:20px"></div>'}<div class="sub" style="margin:8px 0">${fa(p.priceToman)} تومان</div><button class="btn wide sm" data-a="buyCoins" data-sku="${p.sku}">خرید</button></div>`).join('')}</div>`;
   } else {
-    body = `<div class="sub" style="margin-bottom:10px">کشورها بر اساس قدرت مرتب شده‌اند. در بازی آنلاین فقط کشورهای رایگان و خریداری‌شده قابل استفاده‌اند.</div><div class="clist">${S.cat.countries.map(c => `<button class="crow" data-a="openCountry" data-id="${c.id}"><span class="fl">${c.flag}</span><div class="grow"><b>${esc(c.name)}</b><div class="sub">قدرت ${fa(c.power)} · ${fa(c.cities)} شهر</div><div class="pbar"><i style="width:${c.power}%"></i></div></div>${c.free ? '<span class="badge b-free">رایگان</span>' : owns('country:' + c.id) ? '<span class="badge b-own">✔ دارید</span>' : `<span class="badge b-gold">🪙 ${fa(c.price)}</span>`}</button>`).join('')}</div>`;
+    body = `<div class="sub" style="margin-bottom:10px">کشورها بر اساس قدرت مرتب شده‌اند. در بازی آنلاین فقط کشورهای رایگان و خریداری‌شده قابل استفاده‌اند.</div><div class="clist">${S.cat.countries.map(c => `<button class="crow" data-a="openCountry" data-id="${c.id}"><span class="fl">${c.flag}</span><div class="grow"><b>${esc(c.name)}</b><div class="sub">قدرت ${fa(c.power)} · ${fa(c.cities)} شهر</div><div class="pbar"><i style="width:${c.power}%"></i></div></div>${c.free ? '<span class="badge b-free">رایگان</span>' : owns('country:' + c.id) ? '<span class="badge b-own">✔ دارید</span>' : `<span class="badge b-gold"><i class="cn"></i> ${fa(c.price)}</span>`}</button>`).join('')}</div>`;
   }
-  setScr(`<div class="scr">${header('🛒 فروشگاه', `<span class="coin" data-a="shopCoins" style="padding:5px 12px;font-size:13px"><i>●</i>${fa(S.me.coins)}</span>`)}<div class="scroll"><div class="tabs"><button class="tab ${tab === 'coins' ? 'on' : ''}" data-a="shopTab" data-t="coins">🪙 خرید سکه</button><button class="tab ${tab === 'countries' ? 'on' : ''}" data-a="shopTab" data-t="countries">🌍 خرید کشورها</button><button class="tab ${tab === 'gift' ? 'on' : ''}" data-a="shopTab" data-t="gift">🎁 کد هدیه</button></div>${body}</div></div>`);
+  setScr(`<div class="scr">${header('🛒 فروشگاه', `<span class="coin" data-a="shopCoins" style="padding:5px 12px;font-size:13px"><i>●</i>${fa(S.me.coins)}</span>`)}<div class="scroll"><div class="tabs"><button class="tab ${tab === 'coins' ? 'on' : ''}" data-a="shopTab" data-t="coins"><i class="cn"></i> خرید سکه</button><button class="tab ${tab === 'countries' ? 'on' : ''}" data-a="shopTab" data-t="countries">🌍 خرید کشورها</button><button class="tab ${tab === 'gift' ? 'on' : ''}" data-a="shopTab" data-t="gift">🎁 کد هدیه</button></div>${body}</div></div>`);
   const gi = document.getElementById('giftCode'); if (gi) { gi.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') A.giftRedeem(); }); gi.addEventListener('input', () => { gi.value = gi.value.toUpperCase(); }); }
 };
 V.country = async function ({ id, tab = 'cart', units = null }) {
@@ -287,21 +310,21 @@ V.country = async function ({ id, tab = 'cart', units = null }) {
   const unitsAll = [...d.units, ...d.general_units], sel = u => cart.units.includes(u.id);
   const total = (buyC ? c.price : 0) + unitsAll.filter(sel).reduce((s, u) => s + u.price, 0);
   const canBuyUnit = u => !owns('unit:' + u.id);
-  const unitCard = u => `<div class="card" style="margin-bottom:9px"><div class="row"><span style="font-size:30px">${u.icon}</span><div class="grow"><b>${esc(u.name)}</b>${u.only ? ' <span class="badge b-gold">اختصاصی</span>' : ''}<div class="sub">${esc(u.desc)}</div></div></div><div class="row" style="margin-top:9px"><span class="badge b-gold">🪙 ${fa(u.price)}</span><span class="grow"></span>${owns('unit:' + u.id) ? '<span class="badge b-own">✔ دارید</span>' : `<button class="btn sm ${sel(u) ? 'red' : ''}" data-a="cartUnit" data-u="${u.id}">${sel(u) ? 'حذف از سبد' : '➕ افزودن به سبد'}</button>`}</div></div>`;
+  const unitCard = u => `<div class="card" style="margin-bottom:9px"><div class="row"><span style="font-size:30px">${u.icon}</span><div class="grow"><b>${esc(u.name)}</b>${u.only ? ' <span class="badge b-gold">اختصاصی</span>' : ''}<div class="sub">${esc(u.desc)}</div></div></div><div class="row" style="margin-top:9px"><span class="badge b-gold"><i class="cn"></i> ${fa(u.price)}</span><span class="grow"></span>${owns('unit:' + u.id) ? '<span class="badge b-own">✔ دارید</span>' : `<button class="btn sm ${sel(u) ? 'red' : ''}" data-a="cartUnit" data-u="${u.id}">${sel(u) ? 'حذف از سبد' : '➕ افزودن به سبد'}</button>`}</div></div>`;
   let body = '';
   if (tab === 'cart') {
-    const lines = []; if (buyC) lines.push(`<div class="item"><span>${c.flag}</span><span class="grow">کشور ${esc(c.name)}<div class="sub">قدرت ${fa(c.power)}</div></span><b>🪙 ${fa(c.price)}</b></div>`);
-    unitsAll.filter(sel).forEach(u => lines.push(`<div class="item"><span>${u.icon}</span><span class="grow">${esc(u.name)}</span><b>🪙 ${fa(u.price)}</b><button class="btn sm sec" data-a="cartUnit" data-u="${u.id}">✕</button></div>`));
-    body = `<div class="card"><h3>🧺 سبد خرید</h3>${lines.length ? lines.join('') : `<div class="sub">${buyC ? '' : 'این کشور را از قبل دارید. یگان ویژه‌ای انتخاب نکرده‌اید.'}</div>`}${lines.length ? `<div class="item" style="border-top:1px solid rgba(251,191,36,.4);margin-top:6px"><b class="grow">جمع نهایی</b><b style="color:#fde68a;font-size:18px">🪙 ${fa(total)}</b></div>` : ''}</div>
-      <div class="card"><div class="item"><span class="grow">موجودی شما</span><b>🪙 ${fa(S.me.coins)}</b></div>${total > S.me.coins ? `<div class="err" style="margin:8px 0 0">موجودی ناکافی؛ ${fa(total - S.me.coins)} سکه کم دارید. <button class="btn sm" data-a="shopCoins">خرید سکه</button></div>` : ''}</div>`;
+    const lines = []; if (buyC) lines.push(`<div class="item"><span>${c.flag}</span><span class="grow">کشور ${esc(c.name)}<div class="sub">قدرت ${fa(c.power)}</div></span><b><i class="cn"></i> ${fa(c.price)}</b></div>`);
+    unitsAll.filter(sel).forEach(u => lines.push(`<div class="item"><span>${u.icon}</span><span class="grow">${esc(u.name)}</span><b><i class="cn"></i> ${fa(u.price)}</b><button class="btn sm sec" data-a="cartUnit" data-u="${u.id}">✕</button></div>`));
+    body = `<div class="card"><h3>🧺 سبد خرید</h3>${lines.length ? lines.join('') : `<div class="sub">${buyC ? '' : 'این کشور را از قبل دارید. یگان ویژه‌ای انتخاب نکرده‌اید.'}</div>`}${lines.length ? `<div class="item" style="border-top:1px solid rgba(251,191,36,.4);margin-top:6px"><b class="grow">جمع نهایی</b><b style="color:#fde68a;font-size:18px"><i class="cn"></i> ${fa(total)}</b></div>` : ''}</div>
+      <div class="card"><div class="item"><span class="grow">موجودی شما</span><b><i class="cn"></i> ${fa(S.me.coins)}</b></div>${total > S.me.coins ? `<div class="err" style="margin:8px 0 0">موجودی ناکافی؛ ${fa(total - S.me.coins)} سکه کم دارید. <button class="btn sm" data-a="shopCoins">خرید سکه</button></div>` : ''}</div>`;
   } else if (tab === 'units') {
     body = (d.units.length ? `<div class="sub" style="margin:0 2px 8px">یگان‌های اختصاصی ${esc(c.name)}</div>${d.units.map(unitCard).join('')}` : `<div class="sub" style="margin-bottom:8px">یگان اختصاصی برای این کشور وجود ندارد.</div>`) + `<div class="sub" style="margin:10px 2px 8px">یگان‌های پیشرفتهٔ عمومی</div>${d.general_units.map(unitCard).join('')}`;
   } else body = `<div class="card"><h3>ℹ️ قابلیت‌های ${esc(c.name)}</h3>${d.abilities.map(a => `<div class="item">✅ <span class="grow">${esc(a)}</span></div>`).join('')}</div>`;
   const nothing = total === 0;
   setScr(`<div class="scr">${header(`${c.flag} ${esc(c.name)}`)}<div class="scroll" style="padding-bottom:110px">
-    <div class="hero"><div class="fl">${c.flag}</div><div class="ttl" style="margin-top:6px">${esc(c.name)}</div><div class="row" style="justify-content:center;margin-top:8px"><span class="badge b-gold">${c.free ? 'رایگان' : '🪙 ' + fa(c.price)}</span><span class="badge b-own">قدرت ${fa(c.power)}</span><span class="badge b-lock">${fa(c.cities)} شهر</span></div><div class="pbar" style="max-width:240px;margin:10px auto 0"><i style="width:${c.power}%"></i></div></div>
+    <div class="hero"><div class="fl">${c.flag}</div><div class="ttl" style="margin-top:6px">${esc(c.name)}</div><div class="row" style="justify-content:center;margin-top:8px"><span class="badge b-gold">${c.free ? 'رایگان' : '<i class="cn"></i> ' + fa(c.price)}</span><span class="badge b-own">قدرت ${fa(c.power)}</span><span class="badge b-lock">${fa(c.cities)} شهر</span></div><div class="pbar" style="max-width:240px;margin:10px auto 0"><i style="width:${c.power}%"></i></div></div>
     <div class="tabs"><button class="tab ${tab === 'cart' ? 'on' : ''}" data-a="cTab" data-t="cart" data-id="${id}">🧺 سبد خرید</button><button class="tab ${tab === 'units' ? 'on' : ''}" data-a="cTab" data-t="units" data-id="${id}">🎖️ یگان‌های ویژه</button><button class="tab ${tab === 'info' ? 'on' : ''}" data-a="cTab" data-t="info" data-id="${id}">ℹ️ قابلیت‌ها</button></div>${body}</div>
-    <div class="cartbar"><div class="grow"><div class="sub">جمع سبد</div><b style="font-size:18px;color:#fde68a">🪙 ${fa(total)}</b></div><button class="btn grn" style="min-width:140px" data-a="checkout" data-id="${id}" ${nothing ? 'disabled' : ''}>${nothing && !buyC ? '✔ در اختیار شماست' : 'خرید'}</button></div></div>`);
+    <div class="cartbar"><div class="grow"><div class="sub">جمع سبد</div><b style="font-size:18px;color:#fde68a"><i class="cn"></i> ${fa(total)}</b></div><button class="btn grn" style="min-width:140px" data-a="checkout" data-id="${id}" ${nothing ? 'disabled' : ''}>${nothing && !buyC ? '✔ در اختیار شماست' : 'خرید'}</button></div></div>`);
   S.cartView = { tab, id };
 };
 function successFx(title, sub) {
@@ -317,7 +340,7 @@ V.alliance = async function (arg) {
     const q = (arg && arg.q) || ''; const list = (await api('GET', '/api/alliances?q=' + encodeURIComponent(q))).alliances;
     setScr(`<div class="scr">${header('🏰 اتحاد')}<div class="scroll">
       ${r.invites.length ? `<div class="card"><h3>📨 دعوت‌ها</h3>${r.invites.map(i => `<div class="item"><span class="grow"><b>${esc(i.name)}</b> <span class="badge b-gold">${esc(i.tag)}</span></span><button class="btn grn sm" data-a="alJoin" data-id="${i.id}">قبول</button><button class="btn sec sm" data-a="alDecline" data-id="${i.id}">رد</button></div>`).join('')}</div>` : ''}
-      <div class="card"><h3>➕ تشکیل اتحاد<small>🪙 ${fa(r.cost)}</small></h3>
+      <div class="card"><h3>➕ تشکیل اتحاد<small><i class="cn"></i> ${fa(r.cost)}</small></h3>
         <div class="field"><input class="inp rtl" id="aName" maxlength="20" placeholder="نام اتحاد"></div><div class="field"><input class="inp" id="aTag" maxlength="5" placeholder="برچسب (۲ تا ۵ حرف انگلیسی) مثل EGL"></div>
         <div class="field"><input class="inp rtl" id="aDesc" maxlength="200" placeholder="توضیحات (اختیاری)"></div>
         <div class="seg" style="margin-bottom:10px"><button class="on" data-a="alMode" data-m="open" id="mOpen">عضویت آزاد</button><button data-a="alMode" data-m="request" id="mReq">با درخواست</button></div>
@@ -503,8 +526,8 @@ const A = {
       const r = await api('POST', '/api/gift/redeem', { code });
       S.me = r.profile; setCoins(S.me.coins, true);
       const o = document.createElement('div'); o.className = 'gift-win';
-      o.innerHTML = `<div style="position:relative"><div style="font-size:86px;filter:drop-shadow(0 0 24px rgba(251,191,36,.9))">🎁</div><div class="ttl">کد هدیه فعال شد!</div><div class="amt">${r.coins ? '🪙 ' + fa(r.coins) : '🎁 هدیهٔ ویژه'}</div><div class="sub" style="margin-bottom:16px">${r.rewards && r.rewards.length ? esc(r.summary) + ' به حساب شما اضافه شد' : 'سکه به حساب شما اضافه شد'} · موجودی: ${fa(S.me.coins)}</div><button class="btn grn">عالیه!</button></div>`;
-      for (let i = 0; i < 18; i++) { const c = document.createElement('i'); c.className = 'rain'; c.textContent = '🪙'; c.style.cssText = `left:${Math.random() * 96}%;animation-delay:${Math.random() * 1.2}s`; o.appendChild(c); }
+      o.innerHTML = `<div style="position:relative"><div style="font-size:86px;filter:drop-shadow(0 0 24px rgba(251,191,36,.9))">🎁</div><div class="ttl">کد هدیه فعال شد!</div><div class="amt">${r.coins ? '<i class="cn"></i> ' + fa(r.coins) : '🎁 هدیهٔ ویژه'}</div><div class="sub" style="margin-bottom:16px">${r.rewards && r.rewards.length ? esc(r.summary) + ' به حساب شما اضافه شد' : 'سکه به حساب شما اضافه شد'} · موجودی: ${fa(S.me.coins)}</div><button class="btn grn">عالیه!</button></div>`;
+      for (let i = 0; i < 18; i++) { const c = document.createElement('i'); c.className = 'rain'; c.innerHTML = '<i class="cn"></i>'; c.style.cssText = `left:${Math.random() * 96}%;animation-delay:${Math.random() * 1.2}s`; o.appendChild(c); }
       o.querySelector('button').onclick = () => { o.remove(); V.shop({ tab: 'gift' }); }; root.appendChild(o);
     } catch (e) { say(e.message || 'خطا', 'bad'); btn.disabled = false; inp.select(); }
   },
@@ -519,6 +542,9 @@ const A = {
     catch (e) { if (e.code === 'insufficient_coins') { toast('❌ موجودی سکه کافی نیست', 'bad'); V.country({ id: d.id, tab: 'cart' }); return; } throw e; }
     S.me = r.profile; setCoins(S.me.coins, true); S.cart = null; await V.country({ id: d.id, tab: 'cart' }); successFx('خرید انجام شد', 'موارد خریداری‌شده فعال شدند و در تراکنش‌ها ثبت شد');
   },
+  invoice(d) { if (!d.code && !d.tx) return; go('invoice', d.code ? { code: d.code } : { tx: d.tx }); },
+  copyOrder(d) { const t = String(d.code || ''); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('کد سفارش کپی شد', 'good')).catch(() => toast('کد سفارش: ' + t)); },
+  invSupport() { go('support'); },
   async buyCoins(d) {
     const pay = window.CommanderPay;
     if (!S.cat.iap_enabled) return toast('💳 خرید سکه هنوز فعال نشده است');
@@ -529,7 +555,7 @@ const A = {
       const res = await pay.purchase(d.sku); if (!res || !res.purchaseToken) return toast('خرید لغو شد');
       const r = await creditPurchase(res.sku || d.sku, res.purchaseToken);
       await V.shop({ tab: 'coins' });
-      successFx('سکه‌ها واریز شد', r.coins ? `${fa(r.coins)} سکه به حساب شما اضافه شد` : 'این خرید قبلاً در حساب شما ثبت شده بود');
+      successFx('سکه‌ها واریز شد', (r.coins ? `${fa(r.coins)} سکه به حساب شما اضافه شد` : 'این خرید قبلاً در حساب شما ثبت شده بود') + (r.order_code ? ` · کد سفارش ${r.order_code} (فاکتور در «تراکنش‌ها»)` : ''));
     } catch (e) { toast('❌ ' + (e.message || 'خطا در پرداخت') + ' — اگر مبلغ کسر شده، سکه‌ها تا چند لحظهٔ دیگر خودکار واریز می‌شود', 'bad'); }
     finally { S.buying = false; }
   },
@@ -955,7 +981,7 @@ function showResult(m) {
   const me = M.v && M.v.players.find(p => p.uid === M.myUid), win = m.winner !== null && me && me.side === m.winner, draw = m.winner === null;
   const sc = m.scores || [{ cities: 0 }, { cities: 0 }]; const mySide = me ? me.side : 0;
   setScr(`<div class="scr"><div class="center"><div style="font-size:84px">${draw ? '🤝' : win ? '🏆' : '💔'}</div><div class="ttl" style="font-size:28px">${draw ? 'مساوی' : win ? 'پیروزی!' : 'شکست'}</div>${m.reason === 'conquered' ? `<div class="sub" style="font-size:15px;color:${win ? '#fde68a' : '#fca5a5'}">💥 ${win ? 'ضربهٔ فنی! همهٔ شهرهای حریف تصرف شد' : 'ضربهٔ فنی؛ همهٔ شهرهای شما تصرف شد'}</div>` : ''}
-    <div class="card" style="width:min(90vw,340px)"><div class="item"><span class="grow">شهرهای شما</span><b>${fa(sc[mySide].cities)}</b></div><div class="item"><span class="grow">شهرهای حریف</span><b>${fa(sc[1 - mySide].cities)}</b></div>${win ? `<div class="item"><span class="grow">جایزه</span><b style="color:#fde68a">🪙 ${fa(S.cat.cfg.reward[M.mode === 'team' ? 'team' : 'duel'])}</b></div>` : ''}</div>
+    <div class="card" style="width:min(90vw,340px)"><div class="item"><span class="grow">شهرهای شما</span><b>${fa(sc[mySide].cities)}</b></div><div class="item"><span class="grow">شهرهای حریف</span><b>${fa(sc[1 - mySide].cities)}</b></div>${win ? `<div class="item"><span class="grow">جایزه</span><b style="color:#fde68a"><i class="cn"></i> ${fa(S.cat.cfg.reward[M.mode === 'team' ? 'team' : 'duel'])}</b></div>` : ''}</div>
     <button class="btn wide" style="max-width:300px" data-a="afterMatch">بازگشت به صفحهٔ اصلی</button></div></div>`);
   api('GET', '/api/me').then(r => { S.me = r; }).catch(() => {});
 }

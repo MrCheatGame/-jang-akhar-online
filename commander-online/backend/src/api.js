@@ -3,6 +3,7 @@ import { CFG as BASE_CFG, CFG, ability, itemKey } from './catalog.js';
 import * as auth from './auth.js';
 import { credit, purchase } from './wallet.js';
 import { verifyMyket } from './iap.js';
+import { ensureOrders, newOrderCode, ensureCode, invoiceOf, userOrderRoute } from './orders.js';
 import { allStyles, getFlags, mutedUntil, setFlags } from './style.js';
 import { redeemGift } from './gift.js';
 import { adminRoute, assertNotMaintenance, getSettings } from './admin.js';
@@ -183,15 +184,25 @@ export async function route(req, env, url, ctx) {
     const tokenStr = String(b.purchaseToken || '').slice(0, 300); if (!tokenStr) throw new ApiError(400, 'no_token');
     const provider = env.IAP_PROVIDER || 'myket';
     if (env.IAP_ENABLED !== '1') throw new ApiError(503, 'iap_disabled', 'خرید سکه هنوز فعال نشده است');
-    const ex = await db.prepare('SELECT account_id,status FROM iap_orders WHERE provider=? AND token=?').bind(provider, tokenStr).first();
-    if (ex) { if (ex.account_id !== me.id) throw new ApiError(409, 'token_used'); return J({ ok: true, duplicate: true, profile: await getProfile(db, me.id) }); }
+    await ensureOrders(db);
+    const idem = `iap:${provider}:${tokenStr}`;
+    const done = async (row, dup) => {   // اگر وسط کار قطع شده باشد، واریزِ هم‌کلید (idem) دوباره امن انجام می‌شود
+      const code = await ensureCode(db, row);
+      await credit(db, me.id, row.coins, 'iap', `خرید ${row.coins.toLocaleString('fa-IR')} سکه · ${code}`, idem, { sku: row.sku, order_code: code, price_toman: pack.priceToman, bonus: pack.bonus });
+      return J({ ok: true, coins: dup ? 0 : row.coins, duplicate: dup, order_code: code, invoice: await invoiceOf(db, row, COIN_PACKS), profile: await getProfile(db, me.id) });
+    };
+    const ex = await db.prepare('SELECT * FROM iap_orders WHERE provider=? AND token=?').bind(provider, tokenStr).first();
+    if (ex) { if (ex.account_id !== me.id) throw new ApiError(409, 'token_used'); return done(ex, true); }
     const v = await verifyMyket(env, pack.sku, tokenStr);   // با سرور مایکت راستی‌آزمایی می‌شود
     if (!v.valid) throw new ApiError(402, 'invalid_purchase', 'خرید معتبر نیست');
-    const coins = pack.coins + pack.bonus;
-    try { await db.prepare('INSERT INTO iap_orders(account_id,provider,sku,token,coins,status,created_at,raw) VALUES(?,?,?,?,?,?,?,?)').bind(me.id, provider, pack.sku, tokenStr, coins, 'credited', now(), JSON.stringify(v.raw || {}).slice(0, 2000)).run(); }
-    catch (e) { return J({ ok: true, duplicate: true, profile: await getProfile(db, me.id) }); }
-    await credit(db, me.id, coins, 'iap', `خرید ${coins.toLocaleString('fa-IR')} سکه`, `iap:${provider}:${tokenStr}`, { sku: pack.sku });
-    return J({ ok: true, coins, profile: await getProfile(db, me.id) });
+    const coins = pack.coins + pack.bonus, code = newOrderCode();
+    try { await db.prepare('INSERT INTO iap_orders(account_id,provider,sku,token,coins,status,created_at,raw,order_code) VALUES(?,?,?,?,?,?,?,?,?)').bind(me.id, provider, pack.sku, tokenStr, coins, 'credited', now(), JSON.stringify(v.raw || {}).slice(0, 2000), code).run(); }
+    catch (e) { const row = await db.prepare('SELECT * FROM iap_orders WHERE provider=? AND token=?').bind(provider, tokenStr).first(); if (row && row.account_id === me.id) return done(row, true); throw e; }
+    const row = await db.prepare('SELECT * FROM iap_orders WHERE provider=? AND token=?').bind(provider, tokenStr).first();
+    return done(row, false);
+  }
+  {  // فاکتور سفارش‌ها (فقط حساب خود کاربر)
+    const o = p.startsWith('/api/orders/') ? await userOrderRoute(db, me, (await cat()).COIN_PACKS, p, q) : null; if (o) return o;
   }
   // فقط برای تست؛ در محیط واقعی DEV_GRANTS تنظیم نمی‌شود
   if (m === 'POST' && p === '/api/dev/grant' && env.DEV_GRANTS === '1') {
@@ -201,6 +212,7 @@ export async function route(req, env, url, ctx) {
   if (m === 'GET' && p === '/api/transactions') {
     const before = int(q.get('before'), 9e15), lim = Math.min(50, Math.max(1, int(q.get('limit'), 30)));
     const rows = (await db.prepare('SELECT id,kind,amount,balance_after,title,created_at FROM transactions WHERE account_id=? AND id<? ORDER BY id DESC LIMIT ?').bind(me.id, before, lim).all()).results;
+    for (const t of rows) if (t.kind === 'iap') { const m2 = /·\s*(MK-[A-Z0-9-]+)\s*$/.exec(t.title || ''); t.order_code = m2 ? m2[1] : null; t.invoice = true; }
     return J({ items: rows, next: rows.length === lim ? rows[rows.length - 1].id : null });
   }
 

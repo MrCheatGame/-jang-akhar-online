@@ -419,4 +419,27 @@ await t('پشتیبانی: ساخت گفتگو، محدودیت ۲ پیام/۲ �
   assert.equal((await adm('GET', '/support/stats')).status, 200);
   assert.equal((await call('GET', '/api/admin/support/tickets', { token: U, ip: '5.5.5.5' })).status, 401);   // کاربر عادی به پنل دسترسی ندارد
 });
+await t('سفارش مایکت: کد سفارش، فاکتور کاربر، تراکنش و پنل ادمین', async () => {
+  const regIp = async (d, u, ip) => { const r = await call('POST', '/api/register', { ip, body: { display_name: d, username: u, password: 'secret1' } }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json.token; };
+  const U = await regIp('Orderer', 'orderer_1', '8.8.1.1'); const start0 = (await me(U)).coins;
+  const r = await call('POST', '/api/iap/verify', { token: U, body: { sku: '3000COIN', purchaseToken: 'TEST-order-1' } });
+  assert.equal(r.status, 200); assert.match(r.json.order_code, /^MK-[A-Z2-9]{5}-[A-Z2-9]{5}$/); assert.equal(r.json.coins, 3400);
+  const code = r.json.order_code, inv = r.json.invoice;
+  assert.equal(inv.provider_name, 'مایکت'); assert.equal(inv.coins, 3400); assert.equal(inv.base, 3000); assert.equal(inv.bonus, 400); assert.equal(inv.price_toman, 100000); assert.equal(inv.token_hint, '…rder-1');
+  // تکرار همان خرید: همان کد، سکهٔ اضافه نمی‌دهد
+  const r2 = await call('POST', '/api/iap/verify', { token: U, body: { sku: '3000COIN', purchaseToken: 'TEST-order-1' } });
+  assert.equal(r2.json.duplicate, true); assert.equal(r2.json.order_code, code); assert.equal((await me(U)).coins, start0 + 3400);
+  // فهرست تراکنش‌ها کد سفارش دارد و فاکتور قابل دریافت است
+  const txs = (await call('GET', '/api/transactions?limit=10', { token: U })).json.items; const itx = txs.find(x => x.kind === 'iap'); assert.equal(itx.order_code, code);
+  assert.equal((await call('GET', '/api/orders/' + code, { token: U })).json.invoice.order_code, code);
+  assert.equal((await call('GET', '/api/orders/tx/' + itx.id, { token: U })).json.invoice.order_code, code);
+  // حساب دیگر فاکتور را نمی‌بیند
+  const V2 = await regIp('Peeker', 'peeker_1', '8.8.1.2'); assert.equal((await call('GET', '/api/orders/' + code, { token: V2 })).status, 404);
+  // ادمین: جستجو با کد سفارش، نام کاربری و شناسهٔ عددی
+  const byCode = (await adm('GET', '/orders?q=' + code)).json; assert.equal(byCode.items.length, 1); assert.equal(byCode.items[0].username, 'orderer_1');
+  assert.equal((await adm('GET', '/orders?q=orderer_1')).json.items.length, 1);
+  assert.equal((await adm('GET', '/orders?q=' + byCode.items[0].uid)).json.items.some(x => x.order_code === code), true);
+  const det = (await adm('GET', '/orders/' + byCode.items[0].id)).json; assert.equal(det.account.username, 'orderer_1'); assert.equal(det.invoice.token, 'TEST-order-1');
+  assert.equal((await call('GET', '/api/admin/orders', { token: U, ip: '5.5.5.5' })).status, 401);
+});
 console.log(`\n${ok} موفق، ${n} ناموفق`); process.exit(n ? 1 : 0);
