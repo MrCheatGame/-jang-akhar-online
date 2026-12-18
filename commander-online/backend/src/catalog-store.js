@@ -7,11 +7,24 @@ const defaults = () => ({
   packs: COIN_PACKS.map(p => ({...p, active:true})),
   cfg: { start_coins:CFG.START_COINS, alliance_cost:CFG.ALLIANCE_COST, reward:{...CFG.REWARD} }
 });
-let schemaReady = false, seeded = false;
+let schemaReady = false, seeded = false, packsMigrated = false;
 async function ensure(db) {
   if (!schemaReady) {
     await db.prepare(`CREATE TABLE IF NOT EXISTS game_catalog (kind TEXT NOT NULL, item_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind,item_id))`).run();
     schemaReady = true;
+  }
+  if (!packsMigrated) {   // یک‌بار: بسته‌های مایکت (500COIN …) به دیتابیس‌های قدیمی اضافه و بسته‌های قبلی coins_* غیرفعال می‌شوند
+    packsMigrated = true;
+    const has = await db.prepare('SELECT COUNT(*) n FROM game_catalog').first();
+    if (has?.n) {
+      const t = Date.now(), stm = COIN_PACKS.map(p => db.prepare("INSERT OR IGNORE INTO game_catalog(kind,item_id,data,updated_at) VALUES('pack',?,?,?)").bind(p.sku, JSON.stringify({ ...p, name: 'خرید سکه', active: true }), t));
+      await db.batch(stm);
+      const mark = await db.prepare("INSERT OR IGNORE INTO game_catalog(kind,item_id,data,updated_at) VALUES('meta','myket_sku_migration','{}',?)").bind(t).run();
+      if (mark.meta?.changes) {
+        const old = (await db.prepare("SELECT item_id,data FROM game_catalog WHERE kind='pack' AND item_id LIKE 'coins\\_%' ESCAPE '\\'").all()).results;
+        for (const r of old) { let v; try { v = JSON.parse(r.data); } catch { continue; } await db.prepare("UPDATE game_catalog SET data=?,updated_at=? WHERE kind='pack' AND item_id=?").bind(JSON.stringify({ ...v, active: false }), t, r.item_id).run(); }
+      }
+    }
   }
   if (seeded) return;   // بعد از اولین بررسی، شمارش ردیف‌ها در هر درخواست تکرار نمی‌شود
   const n = await db.prepare('SELECT COUNT(*) n FROM game_catalog').first();

@@ -11,6 +11,23 @@ const RATE_URL = window.ONLINE_RATE_URL || '';
 function openMyket(path) {
   try { const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none'; f.src = 'myket://' + path; document.body.appendChild(f); setTimeout(() => f.remove(), 2500); } catch {}
 }
+// پل پرداخت مایکت: برنامهٔ اندروید یک شیء MyketBilling (JavascriptInterface) می‌دهد؛ این‌جا به CommanderPay تبدیل می‌شود.
+// هر تابع بومی آخرین آرگومانش callbackId است و نتیجه را با window.__myketCb(id, jsonString) برمی‌گرداند.
+(function () {
+  if (window.CommanderPay || !window.MyketBilling) return;
+  const cbs = {}; let n = 0;
+  window.__myketCb = (id, json) => { const f = cbs[id]; if (!f) return; delete cbs[id]; let r; try { r = JSON.parse(json); } catch { r = { ok: false, error: 'bad_response' }; } f(r); };
+  const call = (fn, ...args) => new Promise((res, rej) => {
+    const id = 'c' + (++n), t = setTimeout(() => { delete cbs[id]; rej(new Error('پاسخی از مایکت دریافت نشد')); }, 600000);
+    cbs[id] = r => { clearTimeout(t); res(r); };
+    try { window.MyketBilling[fn](...args, id); } catch (e) { clearTimeout(t); delete cbs[id]; rej(e); }
+  });
+  window.CommanderPay = {
+    purchase: sku => call('purchase', String(sku)).then(r => { if (r.ok) return r; if (r.cancelled) return null; throw new Error(r.message || 'پرداخت انجام نشد'); }),
+    consume: token => call('consume', String(token)),
+    pending: () => call('pending').then(r => (r.ok && r.items) || []),
+  };
+})();
 let _updChecked = false;
 function checkMyketUpdate() {   // مایکت ۹.۸.۹ به بعد: اگر نسخهٔ جدید باشد خودش دیالوگ به‌روزرسانی نشان می‌دهد
   if (_updChecked || !/Android/i.test(navigator.userAgent || '')) return; _updChecked = true;
@@ -227,8 +244,27 @@ V.tx = async function () {
 /* ---------- فروشگاه ---------- */
 const owns = id => S.me.owned.includes(id);
 const countryOpen = c => c.free || owns('country:' + c.id);
+// تأیید خرید در سرور؛ فقط بعد از موفقیت سرور، خرید در مایکت «مصرف» می‌شود تا دوباره قابل خرید باشد.
+async function creditPurchase(sku, token) {
+  const r = await api('POST', '/api/iap/verify', { sku, purchaseToken: token });
+  S.me = r.profile; setCoins(S.me.coins, true);
+  try { if (window.CommanderPay && window.CommanderPay.consume) await window.CommanderPay.consume(token); } catch (e) { console.warn('[iap] consume', e); }
+  return r;
+}
+// خریدهای پرداخت‌شده‌ای که (به‌خاطر قطع اینترنت یا بسته‌شدن برنامه) واریز نشده‌اند را دوباره تأیید می‌کند
+let _recovering = false;
+async function recoverPurchases() {
+  const pay = window.CommanderPay;
+  if (_recovering || !pay || typeof pay.pending !== 'function' || !S.token || !S.cat || !S.cat.iap_enabled) return;
+  _recovering = true;
+  try {
+    let total = 0;
+    for (const it of await pay.pending()) { try { const r = await creditPurchase(it.sku, it.purchaseToken); total += r.coins || 0; } catch (e) { console.warn('[iap] recover', e); } }
+    if (total) successFx('سکه‌ها واریز شد', `${fa(total)} سکهٔ خرید قبلی به حساب شما اضافه شد`);
+  } catch (e) { console.warn('[iap] pending', e); } finally { _recovering = false; }
+}
 V.shop = async function (arg) {
-  const tab = (arg && arg.tab) || S.shopTab || 'coins'; S.shopTab = tab; await refreshMe();
+  const tab = (arg && arg.tab) || S.shopTab || 'coins'; S.shopTab = tab; await refreshMe(); if (tab === 'coins') recoverPurchases();
   let body = '';
   if (tab === 'gift') {
     body = `<div class="gift-hero"><div class="gift-box">🎁</div><h3>کد هدیه دارید؟</h3><p>کد را وارد کنید تا سکهٔ هدیه به حساب شما واریز شود</p></div>
@@ -484,9 +520,16 @@ const A = {
   },
   async buyCoins(d) {
     const pay = window.CommanderPay;
-    if (!S.cat.iap_enabled || !pay || typeof pay.purchase !== 'function') return toast('💳 خرید سکه به‌زودی با مایکت فعال می‌شود');
-    const res = await pay.purchase(d.sku); if (!res || !res.purchaseToken) return toast('خرید لغو شد');
-    const r = await api('POST', '/api/iap/verify', { sku: d.sku, purchaseToken: res.purchaseToken }); S.me = r.profile; setCoins(S.me.coins, true); await V.shop({ tab: 'coins' }); successFx('سکه‌ها واریز شد', `${fa(r.coins || 0)} سکه به حساب شما اضافه شد`);
+    if (!S.cat.iap_enabled) return toast('💳 خرید سکه هنوز فعال نشده است');
+    if (!pay || typeof pay.purchase !== 'function') return toast('💳 خرید سکه فقط در نسخهٔ نصب‌شده از مایکت ممکن است');
+    if (S.buying) return; S.buying = true;
+    try {
+      const res = await pay.purchase(d.sku); if (!res || !res.purchaseToken) return toast('خرید لغو شد');
+      const r = await creditPurchase(res.sku || d.sku, res.purchaseToken);
+      await V.shop({ tab: 'coins' });
+      successFx('سکه‌ها واریز شد', r.coins ? `${fa(r.coins)} سکه به حساب شما اضافه شد` : 'این خرید قبلاً در حساب شما ثبت شده بود');
+    } catch (e) { toast('❌ ' + (e.message || 'خطا در پرداخت') + ' — اگر مبلغ کسر شده، سکه‌ها تا چند لحظهٔ دیگر خودکار واریز می‌شود', 'bad'); }
+    finally { S.buying = false; }
   },
   // جستجو و دوستان
   async search() { const q = document.getElementById('fSearch').value.trim(); if (q.length < 2) return toast('حداقل ۲ حرف وارد کنید'); const r = await api('GET', '/api/players/search?q=' + encodeURIComponent(q)); document.getElementById('sRes').innerHTML = r.players.length ? r.players.map(p => `<div class="item"><span class="dot ${p.online ? 'on' : ''}"></span><span class="grow">${nm(p.uid, p.display_name)}<div class="sub">UID ${p.uid}</div></span>${p.relation === 'accepted' ? '<span class="badge b-own">دوست</span>' : p.relation === 'pending' ? '<span class="badge b-lock">در انتظار</span>' : `<button class="btn sm" data-a="frAdd" data-uid="${p.uid}">➕ درخواست دوستی</button>`}</div>`).join('') : '<div class="sub">بازیکنی پیدا نشد.</div>'; },
@@ -924,7 +967,7 @@ function loadingScr(msg) {
 }
 async function bootAfterAuth(skipLoading) {
   if (!skipLoading) loadingScr('در حال ورود به حساب…');
-  await refreshMe(); S.cat = await api('GET', '/api/catalog'); await syncMe().catch(() => {}); ensureHud(); home();
+  await refreshMe(); S.cat = await api('GET', '/api/catalog'); await syncMe().catch(() => {}); ensureHud(); home(); recoverPurchases();
   // تایمر مستقل: با عوض شدن صفحه پاک نمی‌شود تا رنگ و تیک بازیکنان همیشه تازه بماند
   clearInterval(syncTimer); syncTimer = setInterval(() => { if (S.token) syncMe().catch(() => {}); }, 20000);
 }
