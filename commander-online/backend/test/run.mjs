@@ -76,10 +76,10 @@ await t('خرید همزمان: هرگز موجودی منفی نمی‌شود',
 });
 await t('IAP: تأیید توکن، واریز یک‌باره، تکرار توکن دوباره واریز نمی‌کند، توکن جعلی رد', async () => {
   const before = (await me(A)).coins;
-  assert.equal((await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_500', purchaseToken: 'FAKE' } })).status, 402);
-  const r = await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } }); assert.equal(r.json.coins, 1300);
-  const r2 = await call('POST', '/api/iap/verify', { token: A, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } }); assert.ok(r2.json.duplicate);
-  const B2 = await reg('Thief', 'thief_1'); assert.equal((await call('POST', '/api/iap/verify', { token: B2, body: { sku: 'coins_1200', purchaseToken: 'TEST-abc' } })).status, 409);
+  assert.equal((await call('POST', '/api/iap/verify', { token: A, body: { sku: '500COIN', purchaseToken: 'FAKE' } })).status, 402);
+  const r = await call('POST', '/api/iap/verify', { token: A, body: { sku: '1200COIN', purchaseToken: 'TEST-abc' } }); assert.equal(r.json.coins, 1300);
+  const r2 = await call('POST', '/api/iap/verify', { token: A, body: { sku: '1200COIN', purchaseToken: 'TEST-abc' } }); assert.ok(r2.json.duplicate);
+  const B2 = await reg('Thief', 'thief_1'); assert.equal((await call('POST', '/api/iap/verify', { token: B2, body: { sku: '1200COIN', purchaseToken: 'TEST-abc' } })).status, 409);
   const p = await me(A); assert.equal(p.coins, before + 1300); await ledgerOk(p.uid);
 });
 await t('تنظیمات در دیتابیس ذخیره و فیلتر می‌شود', async () => {

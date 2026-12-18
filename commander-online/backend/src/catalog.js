@@ -46,13 +46,13 @@ export const ability = c => [
   c.power >= 90 ? 'اقتصاد و صنعت نظامی بسیار قوی' : c.power >= 70 ? 'ارتش و اقتصاد متوسط‌رو‌به‌بالا' : c.power >= 51 ? 'قدرت منطقه‌ای متوسط' : 'کشور کوچک؛ مناسب شروع و بازی سخت‌تر',
 ];
 
-// بسته‌های سکه (sku همان شناسهٔ محصول درون‌برنامه‌ای در مایکت است)
+// بسته‌های سکه (sku دقیقاً همان «شناسه محصول» در پنل مایکت است؛ عنوان محصول در مایکت: «خرید سکه»)
 export const COIN_PACKS = [
-  { sku: 'coins_500',   coins: 500,   bonus: 0,    priceToman: 20000,  tag: '' },
-  { sku: 'coins_1200',  coins: 1200,  bonus: 100,  priceToman: 45000,  tag: '' },
-  { sku: 'coins_3000',  coins: 3000,  bonus: 400,  priceToman: 100000, tag: 'محبوب' },
-  { sku: 'coins_7000',  coins: 7000,  bonus: 1200, priceToman: 210000, tag: '' },
-  { sku: 'coins_16000', coins: 16000, bonus: 4000, priceToman: 450000, tag: 'بهترین ارزش' },
+  { sku: '500COIN',    coins: 500,   bonus: 0,    priceToman: 20000,  tag: '' },
+  { sku: '1200COIN',   coins: 1200,  bonus: 100,  priceToman: 45000,  tag: '' },
+  { sku: '3000COIN',   coins: 3000,  bonus: 400,  priceToman: 100000, tag: 'محبوب' },
+  { sku: '7000COIN',   coins: 7000,  bonus: 1200, priceToman: 210000, tag: '' },
+  { sku: '16000COIN',  coins: 16000, bonus: 4000, priceToman: 450000, tag: 'بهترین ارزش' },
 ];
 
 export const itemKey = (kind, id) => `${kind}:${id}`;

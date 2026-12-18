@@ -28,6 +28,6 @@ new_sqlite_classes = ["Matchmaker", "Lobby", "MatchRoom"]
 
 [vars]
 TEAM_SIZE = "4"
-IAP_ENABLED = "0"
+IAP_ENABLED = "1"
 IAP_PROVIDER = "myket"
-MYKET_PACKAGE = ""
+MYKET_PACKAGE = "ir.farmande_word"

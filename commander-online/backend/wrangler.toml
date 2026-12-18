@@ -29,8 +29,8 @@ new_sqlite_classes = ["Matchmaker", "Lobby", "MatchRoom"]
 
 [vars]
 TEAM_SIZE = "4"
-IAP_ENABLED = "0"        # وقتی مایکت وصل شد "1" کنید
+IAP_ENABLED = "1"        # پرداخت مایکت فعال؛ بدون MYKET_ACCESS_TOKEN هر خرید رد می‌شود
 IAP_PROVIDER = "myket"
-MYKET_PACKAGE = ""        # نام پکیج برنامه در مایکت
+MYKET_PACKAGE = "ir.farmande_word"        # نام پکیج برنامه در مایکت (اگر فرق دارد اصلاح کنید)
 # MYKET_ACCESS_TOKEN را با دستور wrangler secret put MYKET_ACCESS_TOKEN بگذارید (در فایل ننویسید)
 # فقط برای تست محلی: DEV_GRANTS = "1"  (در محیط واقعی هرگز)
