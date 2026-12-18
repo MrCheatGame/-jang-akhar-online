@@ -11,6 +11,11 @@ android {
         targetSdk 34
         versionCode 100 + (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
         versionName '1.1'
+        manifestPlaceholders = [
+            marketApplicationId: 'ir.mservices.market',
+            marketBindAddress  : 'ir.mservices.market.InAppBillingService.BIND',
+            marketPermission   : 'ir.mservices.market.BILLING'
+        ]
         // کلید عمومی پنل مایکت
         buildConfigField "String", "IAB_PUBLIC_KEY", "\"MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDNeWK4jv1rGv/KDrzmbKGI5t6CvnxS8FwppsWZ3b58Kk0jGb82IRWgrawnsLkBQcnJ9SEe7so83ZBTsLvmJCT3Fg2OEJj0HiRkzPVS3fJf/OrHsm34BYjj6/V/utBpnBgSvlnLxPQHJUKlp2PzZ/QyB2HjYJ7VPlGSqyD6rVX3dwIDAQAB\""
     }
