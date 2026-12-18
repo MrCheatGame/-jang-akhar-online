@@ -24,6 +24,7 @@ function openMyket(path) {
   });
   window.CommanderPay = {
     purchase: sku => call('purchase', String(sku)).then(r => { if (r.ok) return r; if (r.cancelled) return null; throw new Error(r.message || 'پرداخت انجام نشد'); }),
+    setSkus: list => { try { window.MyketBilling.setSkus((list || []).join(',')); } catch (e) {} },
     consume: token => call('consume', String(token)),
     pending: () => call('pending').then(r => (r.ok && r.items) || []),
   };
@@ -258,7 +259,7 @@ async function recoverPurchases() {
   if (_recovering || !pay || typeof pay.pending !== 'function' || !S.token || !S.cat || !S.cat.iap_enabled) return;
   _recovering = true;
   try {
-    let total = 0;
+    let total = 0; if (pay.setSkus) pay.setSkus((S.cat.packs || []).map(p => p.sku));
     for (const it of await pay.pending()) { try { const r = await creditPurchase(it.sku, it.purchaseToken); total += r.coins || 0; } catch (e) { console.warn('[iap] recover', e); } }
     if (total) successFx('سکه‌ها واریز شد', `${fa(total)} سکهٔ خرید قبلی به حساب شما اضافه شد`);
   } catch (e) { console.warn('[iap] pending', e); } finally { _recovering = false; }
@@ -523,6 +524,7 @@ const A = {
     if (!S.cat.iap_enabled) return toast('💳 خرید سکه هنوز فعال نشده است');
     if (!pay || typeof pay.purchase !== 'function') return toast('💳 خرید سکه فقط در نسخهٔ نصب‌شده از مایکت ممکن است');
     if (S.buying) return; S.buying = true;
+    if (pay.setSkus) pay.setSkus((S.cat.packs || []).map(p => p.sku));
     try {
       const res = await pay.purchase(d.sku); if (!res || !res.purchaseToken) return toast('خرید لغو شد');
       const r = await creditPurchase(res.sku || d.sku, res.purchaseToken);
