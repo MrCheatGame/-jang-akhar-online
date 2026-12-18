@@ -24,8 +24,19 @@ public class MyketPayBridge {
     private static final String TAG = "MyketPayBridge";
 
     /** شناسه‌های محصول — دقیقاً همان «شناسه محصول» در پنل مایکت */
-    public static final List<String> SKUS = Arrays.asList(
-            "500COIN", "1200COIN", "3000COIN", "7000COIN", "16000COIN");
+    // شناسه‌های اولیه؛ بسته‌های جدیدی که در پنل ادمین ساخته شوند از طریق setSkus() به این فهرست اضافه می‌شوند
+    public static final List<String> SKUS = new java.util.concurrent.CopyOnWriteArrayList<>(Arrays.asList(
+            "500COIN", "1200COIN", "3000COIN", "7000COIN", "16000COIN"));
+
+    /** بازی فهرست شناسه‌های فعال فروشگاه را (جدا شده با کاما) اعلام می‌کند */
+    @JavascriptInterface
+    public void setSkus(String csv) {
+        if (csv == null) return;
+        for (String k : csv.split(",")) {
+            k = k.trim();
+            if (k.matches("[A-Za-z0-9_.\\-]{2,64}") && !SKUS.contains(k)) SKUS.add(k);
+        }
+    }
 
     private final Activity activity;
     private final WebView web;
@@ -48,7 +59,8 @@ public class MyketPayBridge {
     public void purchase(final String sku, final String cb) {
         activity.runOnUiThread(() -> {
             if (!ready || helper == null) { reply(cb, fail("پرداخت مایکت آماده نیست؛ مطمئن شوید مایکت نصب و به‌روز است")); return; }
-            if (!SKUS.contains(sku)) { reply(cb, fail("محصول نامعتبر است")); return; }
+            if (sku == null || !sku.matches("[A-Za-z0-9_.\\-]{2,64}")) { reply(cb, fail("محصول نامعتبر است")); return; }
+            if (!SKUS.contains(sku)) SKUS.add(sku);   // اعتبار شناسه را مایکت و سرور بررسی می‌کنند
             try {
                 helper.launchPurchaseFlow(activity, sku, (result, purchase) -> {
                     if (result.isFailure() || purchase == null) {
