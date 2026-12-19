@@ -40571,6 +40571,47 @@ try{
   };
 })();
 </script>
+<script id="f35-mod">
+// 🛩️ مدل سه‌بعدی F-35 از فایل models/f35.glb (پشتیبان Base64 برای WebView/file://)
+(function () {
+  'use strict';
+  const F = window.F35GLB = { tpl: null, loading: null };
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_F35) return ok(b64ToArrayBuffer(window.MODEL3D_B64_F35));
+      const s = document.createElement('script'); s.src = 'models/f35-data.js?v=f35a';
+      s.onload = () => window.MODEL3D_B64_F35 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_F35)) : no(new Error('f35-data')); s.onerror = () => no(new Error('f35-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  F.load = function () {
+    if (F.loading) return F.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return F.loading = fetch('models/f35.glb?v=f35a').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = Math.min(m.metalness == null ? 0.3 : m.metalness, 0.3); m.roughness = Math.max(m.roughness == null ? 0.8 : m.roughness, 0.8); }
+        });
+        // نرمال‌سازی: دماغه به +Z (مدل اصلی دماغه‌اش روی -Z است)، طول ≈ ۱۸ واحد، مرکز روی مبدأ
+        const holder = new THREE.Group(); holder.add(scene); scene.rotation.y = Math.PI;
+        let bb = new THREE.Box3().setFromObject(holder); const sz = bb.getSize(new THREE.Vector3()), k = 18 / Math.max(sz.z, 1e-6);
+        scene.scale.setScalar(k); bb = new THREE.Box3().setFromObject(holder); const c = bb.getCenter(new THREE.Vector3());
+        scene.position.sub(c);
+        F.tpl = holder; return holder;
+      }).catch(e => { console.error('[f35] model', e); F.loading = null; return null; });
+  };
+  const oldBuild = window.buildF35Model3D;
+  window.buildF35Model3D = function (g, jb) {
+    if (F.tpl) { const m = F.tpl.clone(true); m.position.set(0, 0.2, 0.6); g.add(m); return; }
+    F.load();                                          // اگر هنوز بارگذاری نشده، این بار مدل ساده نمایش داده می‌شود
+    if (typeof oldBuild === 'function') oldBuild(g, jb);
+  };
+  const kick = () => { try { F.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 1500); else window.addEventListener('load', () => setTimeout(kick, 1500));
+})();
+</script>
 
 <!-- ارتقای رابط کاربری پنل ساخت‌وساز قلمرو خودی -->
 <script id="territory-build-ui-plus">
