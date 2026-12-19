@@ -38533,7 +38533,11 @@ OM.cleanup = function () {      // پیشنهاد معلق انسانی فقط �
   try { for (const h of OM.humans) if (h !== gameState.playerCountry && gameState.countries[h]) getWarDip(h).pendingAI = null; } catch {}
 };
 // فقط یگان‌های خریداری‌شدهٔ حساب آنلاین در بازی آنلاین فعال‌اند
-{ const f = window.pgOwns; window.pgOwns = function (id) { return OM.active ? !!(S.me && S.me.owned.includes('unit:' + id)) : (f ? f(id) : false); }; }
+// ⚠️ اسکریپت فروشگاه (pg-system) بعد از این فایل اجرا می‌شود و window.pgOwns را بازنویسی می‌کرد؛ پس wrapper آنلاین از بین می‌رفت
+//    و یگان‌های خریداری‌شده (مثل su57) در بازی آنلاین قفل می‌ماندند. با getter/setter، هر مقداردهی بعدی هم wrap می‌شود.
+{ let base = window.pgOwns;
+  const wrapped = function (id) { return OM.active ? !!(S.me && S.me.owned.includes('unit:' + id)) : (base ? base(id) : false); };
+  Object.defineProperty(window, 'pgOwns', { configurable: true, enumerable: true, get() { return wrapped; }, set(v) { base = v; } }); }
 // پایان نوبت: اجرای نوبت موتور و سپس ارسال وضعیت به سرور
 {
   const f = window.endPlayerTurn;
