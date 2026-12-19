@@ -11933,7 +11933,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   const kind = /^missile/.test(sDef.id) ? 'missile' : (/^drone/.test(sDef.id) ? 'drone' : 'jet');
   const dist = hexDistance(sourceCity, targetHex);
   const dur = kind === 'missile' ? Math.min(330, 140 + dist * 8) : kind === 'drone' ? Math.min(340, 160 + dist * 10) : Math.min(300, 130 + dist * 7);
-  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id), b2: sDef.id === 'bomber_b2', f35: sDef.id === 'f35', su57: sDef.id === 'su57', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: /^bomber/.test(sDef.id) ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
+  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id) || sDef.id === 'tu160', b2: sDef.id === 'bomber_b2', tu160: sDef.id === 'tu160', f35: sDef.id === 'f35', su57: sDef.id === 'su57', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: (/^bomber/.test(sDef.id) || sDef.id === 'tu160') ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
 }
 
 
@@ -18945,6 +18945,8 @@ function createProjectile3D(a) {
     const jb = new MB();
     if (isBomber && a.b2) {
       buildB2Model3D(g, jb);
+    } else if (isBomber && a.tu160 && window.TU160 && window.TU160.tpl && typeof window.buildTU160Model3D === 'function') {
+      window.buildTU160Model3D(g, jb);
     } else if (isBomber) {
       jb.add(GEO.box, '#475569', 0, 0.2, 0, 4.4, 2.8, 16.5);
       jb.add(GEO.cone6, '#64748b', 0, -0.1, 9.8, 2.2, 4.2, 2.2, 0, Math.PI / 2);
@@ -40612,6 +40614,65 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 1500); else window.addEventListener('load', () => setTimeout(kick, 1500));
 })();
 </script>
+<script id="tu160-mod">
+// ============================================================================
+//  🇷🇺 Tu-160 «سوان سفید» — بمب‌افکن راهبردی رادارگریز روسیه (فقط با خرید از فروشگاه باز می‌شود)
+//  قدرت ۲۶۷ · برد پرواز ۹۳ خانه · از فرودگاه سطح ۳ · فقط حملهٔ هوایی
+// ============================================================================
+(function () {
+  'use strict';
+  const RUS = 'RUS';
+  const TU160 = {
+    id: 'tu160', name: 'بمب‌افکن Tu-160 سوان سفید', icon: '✈️', weaponType: 'bomber', tier: 3, reqCityLvl: 3,
+    special: 'shop', onlyCountry: RUS, maxOwned: 4, stealth: 0.5, maxHp: 220,
+    cost: { money: 900, energy: 90 }, range: 93, dmg: 267, facDmg: 195,
+    desc: 'بمب‌افکن راهبردی روسیه: رادارگریز، برد پرواز ۹۳ خانه و قدرت ۲۶۷ · فقط روسیه (حداکثر ۴ فروند) · باید از فروشگاه (🛒) خریداری شود · تولید در فرودگاه سطح ۳ (فقط برای حملهٔ هوایی). هر پرواز ۹۰ سوخت جت'
+  };
+  try { AIR_STRIKE_TYPES.tu160 = TU160; } catch (e) { console.error('[tu160] def', e); }
+  try { FUEL_UNIT_COST.tu160 = { type: 'jet', amount: 90 }; } catch (e) { }
+
+  const T = window.TU160 = { tpl: null, loading: null, def: TU160 };
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_TU160) return ok(b64ToArrayBuffer(window.MODEL3D_B64_TU160));
+      const s = document.createElement('script'); s.src = 'models/tu160-data.js?v=tu160a';
+      s.onload = () => window.MODEL3D_B64_TU160 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_TU160)) : no(new Error('tu160-data')); s.onerror = () => no(new Error('tu160-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/tu160.glb?v=tu160a').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = Math.min(m.metalness == null ? 0.3 : m.metalness, 0.3); m.roughness = Math.max(m.roughness == null ? 0.8 : m.roughness, 0.8); }
+        });
+        // نرمال‌سازی: دماغه به +Z، طول ≈ ۲۶ واحد، مرکز روی مبدأ
+        const holder = new THREE.Group(); holder.add(scene);
+        let bb = new THREE.Box3().setFromObject(holder); const sz = bb.getSize(new THREE.Vector3()), k = 26 / Math.max(sz.z, 1e-6);
+        scene.scale.setScalar(k); bb = new THREE.Box3().setFromObject(holder); scene.position.sub(bb.getCenter(new THREE.Vector3()));
+        T.tpl = holder; return holder;
+      }).catch(e => { console.error('[tu160] model', e); T.loading = null; return null; });
+  };
+  T.make = function (preview) {
+    const root = new THREE.Group(); root.add(T.tpl.clone(true));
+    if (preview) root.userData = { fly: 1 };
+    return root;
+  };
+  window.buildTU160Model3D = function (g, jb) {
+    g.add(T.make());
+    const hm = () => new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 8), getMat('#fb923c', { emissive: 0xf97316, emissiveIntensity: 0.6 }));
+    const fl = new THREE.Group(); fl.position.set(0, T.engY == null ? 0.0 : T.engY, -9.6);
+    for (const x of [-3.6, -2.6, 2.6, 3.6]) { const m = hm(); m.rotation.x = -Math.PI / 2; m.position.set(x, 0, -1.2); fl.add(m); }
+    g.userData.flame = fl; g.userData.b2Done = true; g.add(fl);
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2500); else window.addEventListener('load', () => setTimeout(kick, 2500));
+})();
+</script>
 
 <!-- ارتقای رابط کاربری پنل ساخت‌وساز قلمرو خودی -->
 <script id="territory-build-ui-plus">
@@ -43796,7 +43857,8 @@ const PV_MAKE = {
   inf_adv_skin: () => buildInfantryMod3D(new THREE.Group(), _pvAnim(), '#2563eb', true),
   arty_basic_skin: () => buildArtilleryMod3D(new THREE.Group(), _pvAnim(), '#dc2626', false),
   arty_adv_skin: () => buildArtilleryMod3D(new THREE.Group(), _pvAnim(), '#f59e0b', true),
-  su57: () => window.SU57.make(true)
+  su57: () => window.SU57.make(true),
+  tu160: () => window.TU160.make(true)
 };
 function pvInit() {
   if (PV.r || PV.bad) return !PV.bad;
@@ -43831,7 +43893,8 @@ function pvItem(id) {
   return (PV.items[id] = { pivot, holder, model, rad, fly, yMid: fly ? 0 : sz.y * 0.42 });
 }
 function pvDraw(cv, id, t) {
-  if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
+  if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;
+  if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   const it = pvItem(id), r = PV.r, cam = PV.cam;
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
   if (PV.W !== w || PV.H !== h) { r.setSize(w, h, false); PV.W = w; PV.H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -43977,6 +44040,11 @@ const SHOP_ITEMS = {
     stats: () => shopStat('💥 قدرت', 112, 160, '') + shopStat('🏭 قدرت علیه تأسیسات', 50, 160, '') + shopStat('🎯 برد پرواز', 67, 80, '', '۶۷ خانه') + shopStat('👻 رادارگریزی', 50, 100, '', '۵۰٪ — مثل F-35'),
     req: ['🇷🇺 فقط روسیه', '🎖️ فرودگاه سطح ۲', '💰 ۴۳۰ پول', '⚡ ۴۸ انرژی', '⛽ ۵۵ سوخت جت'],
     where: 'از فرودگاه سطح ۲ (فقط روسیه) بسازید' },
+  tu160: { price: 3200, live: true, art: () => '<img alt="Tu-160" src="data:image/webp;base64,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">', name: '✈️ بمب‌افکن رادارگریز Tu-160 سوان سفید', tag: '🇷🇺 ویژهٔ روسیه',
+    desc: 'بمب‌افکن راهبردی روسیه با بال‌های متغیر؛ رادارگریز با برد پرواز ۹۳ خانه و قدرت ۲۶۷. فقط برای آتش هوایی روسیه؛ از فرودگاه سطح ۳ قابل اعزام است. حداکثر ۴ فروند هم‌زمان.',
+    stats: () => shopStat('💥 قدرت', 267, 300, '') + shopStat('🏭 قدرت علیه تأسیسات', 195, 300, '') + shopStat('🎯 برد پرواز', 93, 100, '', '۹۳ خانه') + shopStat('👻 رادارگریزی', 50, 100, '', '۵۰٪ — رادارگریز'),
+    req: ['🇷🇺 فقط روسیه', '🎖️ فرودگاه سطح ۳', '💰 ۹۰۰ پول', '⚡ ۹۰ انرژی', '⛽ ۹۰ سوخت جت / پرواز', '✈️ حداکثر ۴ فروند'],
+    where: 'از فرودگاه سطح ۳ (فقط روسیه) بسازید' },
   sub_nuke: { price: 3200, art: () => SUB_SVG, name: '🔱 زیردریایی هسته‌ای', tag: '🌊 جدید',
     desc: 'پرتاب‌گر پنهان کلاهک‌های هسته‌ای. با کلیک روی آن، کلاهک‌های موجود برای شلیک نمایش داده می‌شود و برد شلیک همان برد کلاهک است. سوخت از ذخیرهٔ اورانیوم.',
     stats: () => shopStat('❤️ سلامتی', 280, 300, '') + shopStat('👣 حرکت', 12, 14, '', '۱۲ خانه') + shopStat('🎯 اژدر', 8, 12, '', '۸ خانه') + shopStat('☢️ مصرف حرکت', 3, 4, '', '۳ اورانیوم'),
@@ -43996,7 +44064,7 @@ function renderShopModal() {
   const body = m.querySelector('.ps-body');
   let h = '<div class="ps-tabs"><button data-t="units" class="' + (shopTab === 'units' ? 'on' : '') + '">☢️ یگان‌های ویژه</button><button data-t="models" class="' + (shopTab === 'models' ? 'on' : '') + '">🎨 مدل‌های سه‌بعدی</button><button data-t="bundles" class="' + (shopTab === 'bundles' ? 'on' : '') + '">🎁 بسته‌های ویژه</button><button data-t="packs" class="' + (shopTab === 'packs' ? 'on' : '') + '">📦 بسته‌های شروع</button></div>';
   if (shopTab === 'units') {
-    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') +
+    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') +
       '<div class="ps-soon">✨ یگان‌ها و سلاح‌های ویژهٔ بیشتر به‌زودی…</div>';
   } else if (shopTab === 'models') {
     h += modelCard('fighter_skin') + modelCard('tank_skin') + modelCard('aa_short_skin') + modelCard('aa_long_skin') + modelCard('inf_basic_skin') + modelCard('inf_adv_skin') + modelCard('arty_basic_skin') + modelCard('arty_adv_skin') + '<div class="ps-soon">🎨 مدل‌های سه‌بعدی بیشتر به‌زودی…</div>';
