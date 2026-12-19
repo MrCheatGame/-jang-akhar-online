@@ -7,7 +7,7 @@ const defaults = () => ({
   packs: COIN_PACKS.map(p => ({...p, active:true})),
   cfg: { start_coins:CFG.START_COINS, alliance_cost:CFG.ALLIANCE_COST, reward:{...CFG.REWARD} }
 });
-let schemaReady = false, seeded = false, packsMigrated = false;
+let schemaReady = false, seeded = false, packsMigrated = false, unitsSynced = false;
 async function ensure(db) {
   if (!schemaReady) {
     await db.prepare(`CREATE TABLE IF NOT EXISTS game_catalog (kind TEXT NOT NULL, item_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(kind,item_id))`).run();
@@ -25,6 +25,11 @@ async function ensure(db) {
         for (const r of old) { let v; try { v = JSON.parse(r.data); } catch { continue; } await db.prepare("UPDATE game_catalog SET data=?,updated_at=? WHERE kind='pack' AND item_id=?").bind(JSON.stringify({ ...v, active: false }), t, r.item_id).run(); }
       }
     }
+  }
+  if (!unitsSynced) {   // یگان‌های جدیدِ کد (مثل su57) به دیتابیس‌های قدیمی اضافه می‌شوند؛ ردیف‌های موجود (و ویرایش‌های ادمین) دست‌نخورده می‌مانند
+    unitsSynced = true;
+    const has = await db.prepare('SELECT COUNT(*) n FROM game_catalog').first();
+    if (has?.n) { const t = Date.now(); await db.batch(Object.values(UNITS).map(u => db.prepare("INSERT OR IGNORE INTO game_catalog(kind,item_id,data,updated_at) VALUES('unit',?,?,?)").bind(u.id, JSON.stringify({ ...u, active: true }), t))); }
   }
   if (seeded) return;   // بعد از اولین بررسی، شمارش ردیف‌ها در هر درخواست تکرار نمی‌شود
   const n = await db.prepare('SELECT COUNT(*) n FROM game_catalog').first();
