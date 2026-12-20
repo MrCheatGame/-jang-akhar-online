@@ -43680,6 +43680,115 @@ const st = document.createElement('style'); st.textContent = css + `
 .ps-art canvas.ps-3d{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .5s}
 .ps-art.live svg,.ps-art.live>img{opacity:0}.ps-art .ps-live{position:absolute;left:10px;bottom:8px;z-index:2;font-size:10px;color:#9fb4d0;background:rgba(8,13,24,.65);padding:2px 8px;border-radius:8px;opacity:0;transition:opacity .5s}.ps-art.live .ps-live{opacity:1}
 `; document.head.appendChild(st);
+const st2 = document.createElement('style'); st2.id = 'pgShopV2'; st2.textContent = `
+/* ====================== 🛒 طراحی جدید فروشگاه (v2) ====================== */
+#pgShopM{--g1:#7cff4d;--ar:124,255,77;background:
+  radial-gradient(900px 520px at 85% -8%,rgba(56,189,248,.20),transparent 62%),
+  radial-gradient(800px 480px at 8% 4%,rgba(168,85,247,.17),transparent 60%),
+  radial-gradient(700px 420px at 50% 112%,rgba(245,185,66,.13),transparent 65%),
+  #050a14;scroll-behavior:smooth}
+#pgShopM::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.55;
+  background-image:linear-gradient(rgba(148,163,184,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.07) 1px,transparent 1px);
+  background-size:42px 42px;-webkit-mask-image:radial-gradient(ellipse at 50% 20%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse at 50% 20%,#000 20%,transparent 75%);animation:psGrid 22s linear infinite}
+@keyframes psGrid{to{background-position:0 42px,42px 0}}
+#pgShopM>*{position:relative;z-index:1}
+/* سربرگ */
+.ps-top{padding:12px 14px;gap:12px;background:linear-gradient(180deg,rgba(5,10,20,.96),rgba(5,10,20,.72));border-bottom:0;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ps-top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#38bdf8,#7cff4d,#fde68a,#f472b6,transparent);background-size:200% 100%;animation:pgFlow 5s linear infinite;opacity:.9}
+.ps-ttl{flex:1;min-width:0}
+.ps-ttl h2{margin:0;font-size:20px;line-height:1.2;background:linear-gradient(90deg,#fff,#fde68a 55%,#fbbf24);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 12px rgba(245,185,66,.35))}
+.ps-ttl small{display:block;margin-top:2px;font-size:10.5px;color:#7f93b2;letter-spacing:.2px}
+.ps-bal{display:flex;align-items:center;gap:7px;padding:5px 13px 5px 6px;border-radius:30px;background:linear-gradient(135deg,rgba(245,185,66,.20),rgba(16,185,129,.12));border:1px solid rgba(253,230,138,.45);color:#fde68a;font-weight:800;font-size:15px;box-shadow:0 0 22px rgba(245,185,66,.18),inset 0 0 14px rgba(245,185,66,.10)}
+.ps-bal .ps-coin{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-style:normal;font-size:14px;color:#5b3a00;background:radial-gradient(circle at 35% 30%,#fff7c2,#fbbf24 55%,#b45309);box-shadow:0 0 12px rgba(251,191,36,.7);animation:psCoin 3.2s ease-in-out infinite}
+@keyframes psCoin{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg)}}
+.ps-x{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);transition:.2s}.ps-x:active{transform:scale(.9)}
+/* تب‌ها */
+.ps-tabs{position:sticky;top:66px;z-index:4;margin:12px auto 2px;max-width:640px;width:calc(100% - 28px);padding:5px;gap:4px;border-radius:20px;background:rgba(10,16,30,.97);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(148,163,184,.22);box-shadow:0 8px 26px rgba(0,0,0,.4)}
+.ps-tabs button{border:0;background:transparent;border-radius:15px;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#94a3b8;line-height:1.25;transition:.25s}
+.ps-tabs button b{font-size:19px;line-height:1;filter:grayscale(.6);transition:.25s}
+.ps-tabs button.on{background:linear-gradient(135deg,#fbbf24,#fde68a 60%,#fef3c7);color:#2a1c04;box-shadow:0 4px 18px rgba(245,185,66,.5);transform:translateY(-1px)}
+.ps-tabs button.on b{filter:none;transform:scale(1.12)}
+.ps-body{max-width:1020px;padding:6px 14px 70px}
+.ps-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:12px}
+@media(min-width:720px){.ps-grid{grid-template-columns:1fr 1fr}}
+@media(min-width:1100px){.ps-body{max-width:1180px}.ps-grid{grid-template-columns:1fr 1fr 1fr}}
+.ps-grid>.ps-soon{grid-column:1/-1}
+/* بنر */
+.ps-hero{position:relative;overflow:hidden;margin-top:12px;border-radius:24px;padding:18px 18px 16px;border:1px solid rgba(253,230,138,.28);background:linear-gradient(120deg,rgba(30,41,82,.92),rgba(12,18,38,.94) 55%,rgba(60,30,20,.55));box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.ps-hero::before{content:"";position:absolute;left:-60px;top:50%;width:210px;height:210px;margin-top:-105px;border-radius:50%;background:conic-gradient(from 0deg,rgba(124,255,77,.0) 0,rgba(124,255,77,.38) 12%,rgba(124,255,77,0) 14%);animation:psSweep 4.2s linear infinite;-webkit-mask-image:radial-gradient(circle,#000 62%,transparent 63%);mask-image:radial-gradient(circle,#000 62%,transparent 63%)}
+.ps-hero::after{content:"";position:absolute;left:-60px;top:50%;width:210px;height:210px;margin-top:-105px;border-radius:50%;border:1px solid rgba(124,255,77,.35);box-shadow:0 0 0 34px rgba(124,255,77,.04),0 0 0 68px rgba(124,255,77,.03)}
+@keyframes psSweep{to{transform:rotate(360deg)}}
+.ps-hero h3{position:relative;z-index:1;margin:0 0 3px;font-size:19px;color:#fff}
+.ps-hero p{position:relative;z-index:1;margin:0 0 12px;font-size:12px;line-height:1.8;color:#9fb0cc;max-width:78%}
+.ps-prog{position:relative;z-index:1;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#cbd5e1}
+.ps-prog .pb{flex:1;height:9px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}
+.ps-prog .pb i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#38bdf8,#7cff4d,#fde68a);box-shadow:0 0 12px rgba(124,255,77,.6);transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.ps-prog b{color:#fde68a;white-space:nowrap}
+/* فیلترها */
+.ps-flt{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.ps-row{display:flex;gap:7px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ps-row::-webkit-scrollbar{display:none}
+.ps-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:30px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.72);color:#cbd5e1;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:.2s;white-space:nowrap}
+.ps-chip:active{transform:scale(.94)}
+.ps-chip.on{color:#10210a;border-color:transparent;background:linear-gradient(135deg,#a3e635,#7cff4d 55%,#d9ff9a);box-shadow:0 0 16px rgba(124,255,77,.45)}
+.ps-chip.sort{margin-inline-start:auto;border-color:rgba(251,191,36,.5);color:#fde68a}
+.ps-chip em{font-style:normal;font-size:10px;opacity:.75;background:rgba(255,255,255,.12);padding:1px 6px;border-radius:10px}
+.ps-chip.on em{background:rgba(0,0,0,.15)}
+/* کارت */
+.ps-card{--ar:124,255,77;--a:#7cff4d;margin:0;border:0;padding:1.5px;border-radius:26px;background:transparent;box-shadow:0 18px 40px rgba(0,0,0,.5);isolation:isolate;transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+.ps-card:hover{transform:translateY(-4px);box-shadow:0 24px 50px rgba(0,0,0,.6),0 0 38px rgba(var(--ar),.22)}
+.ps-card::before{content:"";position:absolute;left:50%;top:50%;width:230%;aspect-ratio:1;margin:0;transform:translate(-50%,-50%);background:conic-gradient(from 0deg,rgba(var(--ar),.10) 0,rgba(var(--ar),.95) 8%,rgba(var(--ar),.10) 22%,rgba(var(--ar),.10) 50%,rgba(var(--ar),.7) 58%,rgba(var(--ar),.10) 72%);animation:psSpinB 9s linear infinite;z-index:-2;opacity:.55}
+.ps-card.legend::before{opacity:1;animation-duration:5s;background:conic-gradient(from 0deg,rgba(255,215,90,.15) 0,#ffd75a 8%,rgba(255,215,90,.15) 20%,rgba(var(--ar),.2) 50%,#fff3b0 58%,rgba(255,215,90,.15) 70%)}
+.ps-card::after{content:"";position:absolute;inset:1.5px;border-radius:25px;background:linear-gradient(180deg,#121b31 0%,#0a101e 55%,#070b15 100%);z-index:-1}
+@keyframes psSpinB{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.ps-card.own::before{background:conic-gradient(from 0deg,rgba(245,185,66,.15) 0,#fbbf24 10%,rgba(245,185,66,.15) 25%,rgba(245,185,66,.15) 60%,#fde68a 70%,rgba(245,185,66,.15) 85%);opacity:.9}
+.ps-card.c-RUS{--ar:248,81,73;--a:#f87171}.ps-card.c-USA{--ar:59,130,246;--a:#60a5fa}.ps-card.c-CHN{--ar:250,190,40;--a:#fbbf24}.ps-card.c-ALL{--ar:124,255,77;--a:#7cff4d}
+.ps-card>.ps-tag{position:absolute;top:14px;right:14px;z-index:4;padding:5px 12px;border-radius:30px;font-size:11px;font-weight:800;color:#fff;background:rgba(8,13,24,.62);border:1px solid rgba(var(--ar),.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:0 0 14px rgba(var(--ar),.35)}
+.ps-card.own>.ps-tag{border-color:rgba(251,191,36,.8);color:#fde68a}
+.ps-type{position:absolute;top:14px;left:14px;z-index:4;padding:5px 11px;border-radius:30px;font-size:10.5px;font-weight:700;color:#cbd5e1;background:rgba(8,13,24,.55);border:1px solid rgba(148,163,184,.3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ps-art{height:230px;border-radius:24px 24px 0 0;background:radial-gradient(300px 150px at 50% 66%,rgba(var(--ar),.30),transparent 72%),radial-gradient(200px 90px at 50% 100%,rgba(var(--ar),.18),transparent 80%),linear-gradient(180deg,#0a1220,#111d36)}
+.ps-art::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(var(--ar),.10) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--ar),.10) 1px,transparent 1px);background-size:26px 26px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 85%);mask-image:linear-gradient(180deg,transparent,#000 85%);transform:perspective(260px) rotateX(58deg) scale(1.9);transform-origin:50% 100%;pointer-events:none}
+.ps-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .5s;filter:drop-shadow(0 12px 18px rgba(0,0,0,.55))}
+.ps-art svg{position:relative}
+.ps-art .ps-fade{position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(180deg,transparent,#0c1324);pointer-events:none;z-index:2}
+.ps-pt{position:absolute;right:14px;bottom:12px;z-index:4;display:flex;align-items:center;gap:7px;padding:6px 14px 6px 8px;border-radius:30px;font-weight:800;font-size:14px;color:#fde68a;background:linear-gradient(135deg,rgba(40,28,6,.88),rgba(12,18,34,.88));border:1px solid rgba(253,230,138,.55);box-shadow:0 0 18px rgba(245,185,66,.3)}
+.ps-pt i{font-style:normal;display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:12px;color:#5b3a00;background:radial-gradient(circle at 35% 30%,#fff7c2,#fbbf24 60%,#b45309)}
+.ps-pt.own{color:#fde68a;border-color:rgba(251,191,36,.8);padding-left:12px}
+.ps-art .ps-live{z-index:4;left:14px;bottom:14px}
+.ps-info{padding:6px 18px 18px;position:relative}
+.ps-nm{display:flex;align-items:center;gap:9px;margin:2px 0 10px}
+.ps-nm .ps-name{flex:1;font-size:19px;line-height:1.35;color:#fff;text-shadow:0 0 18px rgba(var(--ar),.55)}
+.ps-rar{flex:none;padding:3px 10px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:.3px}
+.ps-rar.legend{color:#3b2500;background:linear-gradient(135deg,#fde68a,#f59e0b);box-shadow:0 0 14px rgba(245,185,66,.55)}
+.ps-rar.epic{color:#fff;background:linear-gradient(135deg,#a855f7,#6366f1);box-shadow:0 0 14px rgba(139,92,246,.5)}
+.ps-rar.rare{color:#06243a;background:linear-gradient(135deg,#7dd3fc,#38bdf8)}
+.ps-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.ps-kpi{text-align:center;padding:10px 4px 8px;border-radius:16px;background:linear-gradient(180deg,rgba(var(--ar),.14),rgba(255,255,255,.03));border:1px solid rgba(var(--ar),.28)}
+.ps-kpi b{display:block;font-size:17px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:900;text-shadow:0 0 14px rgba(var(--ar),.6)}
+.ps-kpi span{display:block;margin-top:3px;font-size:10.5px;color:#9fb0cc}
+.ps-more{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;margin-bottom:12px;border-radius:13px;border:1px dashed rgba(148,163,184,.38);background:rgba(255,255,255,.03);color:#b6c4dc;font-family:inherit;font-size:12px;cursor:pointer;transition:.2s}
+.ps-more i{font-style:normal;display:inline-block;transition:transform .3s}
+.ps-card.open .ps-more i{transform:rotate(180deg)}
+.ps-more:active{transform:scale(.98)}
+.ps-det{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1)}
+.ps-det>div{overflow:hidden;min-height:0}
+.ps-card.open .ps-det{grid-template-rows:1fr}
+.ps-det .ps-desc{margin-top:0}
+.ps-buy{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;border-radius:17px;font-size:15px;color:#0b1a05;background:linear-gradient(100deg,#4ade80,#a3e635 40%,#d9ff9a 60%,#4ade80);background-size:220% 100%;box-shadow:0 8px 24px rgba(124,255,77,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+.ps-buy::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-80px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:psBtnSheen 3.2s ease-in-out infinite}
+@keyframes psBtnSheen{0%,60%{left:-90px}100%{left:120%}}
+.ps-buy:active{transform:scale(.97)}
+.ps-buy.own{background:linear-gradient(135deg,rgba(245,185,66,.18),rgba(245,185,66,.08));color:#fde68a;border:1px solid rgba(245,185,66,.55);box-shadow:none;font-size:12.5px;line-height:1.7}
+.ps-buy.own::after,.ps-buy.poor::after{display:none}
+.ps-buy.poor{background:linear-gradient(135deg,rgba(100,116,139,.28),rgba(51,65,85,.28));color:#a8b6cc;box-shadow:none;border:1px solid rgba(148,163,184,.3);font-size:13px}
+.ps-empty{grid-column:1/-1;text-align:center;padding:34px 16px;border-radius:22px;border:1px dashed rgba(148,163,184,.35);color:#94a3b8;font-size:13px;background:rgba(15,23,42,.5)}
+.ps-empty b{display:block;font-size:40px;margin-bottom:6px}
+.ps-soon{border-radius:20px;background:rgba(15,23,42,.5)}
+/* ظاهر شدن کارت‌ها */
+.ps-body.anim .ps-card,.ps-body.anim .ps-hero,.ps-body.anim .ps-flt{animation:psUp .6s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--i,0)*70ms)}
+@keyframes psUp{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.ps-card::before,.ps-hero::before,#pgShopM::before,.ps-buy::after{animation:none}}
+`; document.head.appendChild(st2);
 
 function animNum(el, to, ms) {
   if (!el) return; const from = +el.dataset.v || 0; el.dataset.v = to;
@@ -44269,29 +44378,69 @@ const SHOP_ITEMS = {
     req: ['⚓ اسکلهٔ بندر', '💰 ۷٬۸۰۰ سکه', '⚙️ ۶۵۰ چرخ‌دنده', '☢️ ۵۰ اورانیوم', '⛽ سوخت: اورانیوم'],
     where: 'از اسکلهٔ بندر بسازید' }
 };
-function unitCard(id) {
-  const it = SHOP_ITEMS[id], own = !!P.owned[id], poor = P.usd < it.price;
-  return '<div class="ps-card' + (own ? ' own' : '') + '"><span class="ps-tag">' + (own ? '✅ باز شده' : it.tag) + '</span><div class="ps-art">' + it.art() + (it.live ? '<canvas class="ps-3d" data-pv="' + id + '"></canvas><span class="ps-live">🎥 پیش‌نمایش سه‌بعدی مدل بازی</span>' : '') + '</div><div class="ps-info">' +
-    '<div class="ps-name">' + it.name + '</div><div class="ps-desc">' + it.desc + '</div>' + it.stats() +
-    '<div class="ps-req">' + it.req.map(x => '<span>' + x + '</span>').join('') + '</div>' +
-    '<button class="ps-buy ' + (own ? 'own' : (poor ? 'poor' : '')) + '" data-id="' + id + '">' + (own ? '✅ در بازی باز شده — ' + it.where : (poor ? '💵 ' + fa(it.price) + ' · کمبود ' + fa(it.price - P.usd) + ' دلار' : '🛒 خرید و باز کردن — 💵 ' + fa(it.price))) + '</button></div></div>';
+const SHOP_META = {
+  tank_nuke: { c: 'ALL', t: 'nuke', r: 'legend' }, sub_nuke: { c: 'ALL', t: 'sea', r: 'epic' }, aa_nuke: { c: 'ALL', t: 'def', r: 'epic' },
+  bomber_b2: { c: 'USA', t: 'air', r: 'legend' }, thaad: { c: 'USA', t: 'def', r: 'legend' },
+  s400: { c: 'RUS', t: 'def', r: 'epic' }, su57: { c: 'RUS', t: 'air', r: 'epic' }, tu160: { c: 'RUS', t: 'air', r: 'legend' },
+  h20: { c: 'CHN', t: 'air', r: 'legend' }, j36: { c: 'CHN', t: 'air', r: 'epic' }
+};
+const SHOP_TYPES = { air: '✈️ هوایی', def: '🛡️ پدافند', land: '🪖 زمینی', sea: '🌊 دریایی', nuke: '☢️ هسته‌ای' };
+const SHOP_CNT = { ALL: ['🌍', 'عمومی'], RUS: ['🇷🇺', 'روسیه'], USA: ['🇺🇸', 'آمریکا'], CHN: ['🇨🇳', 'چین'] };
+const SHOP_RAR = { legend: '👑 افسانه‌ای', epic: '💎 حماسی', rare: '⭐ نادر' };
+const SHOP_UNITS = ['tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36'];
+let shopCountry = 'all', shopType = 'all', shopSort = 'def', shopAnim = true; const shopOpen = new Set();
+function shopKpis(it) {
+  const t = document.createElement('div'); t.innerHTML = it.stats(); const out = [];
+  t.querySelectorAll('.ps-stat').forEach(r => { if (out.length < 3) { const l = r.querySelector('span').textContent.trim(), v = r.querySelector('b').textContent.trim(); const m = l.match(/^(\S+)\s+(.*)$/); out.push([m ? m[1] : '', m ? m[2] : l, v.replace(/\s*—.*$/, '')]); } });
+  return out;
+}
+function unitCard(id, idx) {
+  const it = SHOP_ITEMS[id], own = !!P.owned[id], poor = P.usd < it.price, mt = SHOP_META[id] || { c: 'ALL', t: 'land', r: 'rare' }, open = shopOpen.has(id);
+  const flag = it.tag.split(' ')[0], kp = shopKpis(it).map(k => '<div class="ps-kpi"><b>' + k[2] + '</b><span>' + k[0] + ' ' + k[1] + '</span></div>').join('');
+  const nm = it.name.replace(/^\S+\s/, ''), ic = it.name.split(' ')[0];
+  return '<div class="ps-card c-' + mt.c + ' ' + mt.r + (own ? ' own' : '') + (open ? ' open' : '') + '" style="--i:' + (idx || 0) + '" data-id="' + id + '">' +
+    '<span class="ps-tag">' + (own ? '✅ باز شده' : it.tag) + '</span><span class="ps-type">' + SHOP_TYPES[mt.t] + '</span>' +
+    '<div class="ps-art">' + it.art() + (it.live ? '<canvas class="ps-3d" data-pv="' + id + '"></canvas><span class="ps-live">🎥 پیش‌نمایش سه‌بعدی</span>' : '') + '<i class="ps-fade"></i>' +
+    '<div class="ps-pt' + (own ? ' own' : '') + '">' + (own ? '✅ مالک هستید' : '<i>$</i>' + fa(it.price)) + '</div></div>' +
+    '<div class="ps-info"><div class="ps-nm"><span style="font-size:26px">' + ic + '</span><div class="ps-name">' + nm + '</div><span class="ps-rar ' + mt.r + '">' + SHOP_RAR[mt.r] + '</span></div>' +
+    '<div class="ps-kpis">' + kp + '</div>' +
+    '<button class="ps-more" data-more="' + id + '">📋 جزئیات و مشخصات کامل <i>▾</i></button>' +
+    '<div class="ps-det"><div><div class="ps-desc">' + it.desc + '</div>' + it.stats() + '<div class="ps-req">' + it.req.map(x => '<span>' + x + '</span>').join('') + '</div></div></div>' +
+    '<button class="ps-buy ' + (own ? 'own' : (poor ? 'poor' : '')) + '" data-id="' + id + '">' + (own ? '✅ در بازی باز شده<br><small>' + it.where + '</small>' : (poor ? '🔒 کمبود ' + fa(it.price - P.usd) + ' دلار' : '🛒 خرید و باز کردن · 💵 ' + fa(it.price))) + '</button></div></div>';
+}
+function unitsTab() {
+  const total = SHOP_UNITS.length, have = SHOP_UNITS.filter(i => P.owned[i]).length;
+  const cnts = ['all', 'RUS', 'USA', 'CHN', 'ALL'], types = ['all', 'air', 'def', 'sea', 'nuke'];
+  const cntOf = c => SHOP_UNITS.filter(i => c === 'all' || SHOP_META[i].c === c).length;
+  let ids = SHOP_UNITS.filter(i => (shopCountry === 'all' || SHOP_META[i].c === shopCountry) && (shopType === 'all' || SHOP_META[i].t === shopType));
+  if (shopSort === 'asc') ids.sort((a, b) => SHOP_ITEMS[a].price - SHOP_ITEMS[b].price); else if (shopSort === 'desc') ids.sort((a, b) => SHOP_ITEMS[b].price - SHOP_ITEMS[a].price);
+  const sortTxt = { def: '↕️ ترتیب پیش‌فرض', asc: '⬆️ ارزان‌ترین', desc: '⬇️ گران‌ترین' }[shopSort];
+  return '<div class="ps-hero"><h3>🎖️ زرادخانهٔ ویژه</h3><p>یگان‌های اختصاصی هر ارتش را بخرید و در بازی باز کنید؛ هر کدام فقط برای کشور خودش قابل ساخت است.</p>' +
+    '<div class="ps-prog"><div class="pb"><i style="width:' + Math.round(have / total * 100) + '%"></i></div><b>' + fa(have) + ' از ' + fa(total) + ' باز شده</b></div></div>' +
+    '<div class="ps-flt"><div class="ps-row">' + cnts.map(c => '<button class="ps-chip' + (shopCountry === c ? ' on' : '') + '" data-fc="' + c + '">' + (c === 'all' ? '🔰 همه' : SHOP_CNT[c][0] + ' ' + SHOP_CNT[c][1]) + ' <em>' + fa(cntOf(c)) + '</em></button>').join('') + '</div>' +
+    '<div class="ps-row">' + types.map(t => '<button class="ps-chip' + (shopType === t ? ' on' : '') + '" data-ft="' + t + '">' + (t === 'all' ? '🧩 همهٔ انواع' : SHOP_TYPES[t]) + '</button>').join('') + '<button class="ps-chip sort" data-sort="1">' + sortTxt + '</button></div></div>' +
+    '<div class="ps-grid">' + (ids.length ? ids.map((i, k) => unitCard(i, k)).join('') : '<div class="ps-empty"><b>🔍</b>یگانی با این فیلتر پیدا نشد.</div>') + '<div class="ps-soon">✨ یگان‌ها و سلاح‌های ویژهٔ بیشتر به‌زودی…</div></div>';
 }
 function renderShopModal() {
   const m = document.getElementById('pgShopM'); if (!m) return;
   const own = !!P.owned.tank_nuke, price = 3800, poor = P.usd < price;
   const body = m.querySelector('.ps-body');
-  let h = '<div class="ps-tabs"><button data-t="units" class="' + (shopTab === 'units' ? 'on' : '') + '">☢️ یگان‌های ویژه</button><button data-t="models" class="' + (shopTab === 'models' ? 'on' : '') + '">🎨 مدل‌های سه‌بعدی</button><button data-t="bundles" class="' + (shopTab === 'bundles' ? 'on' : '') + '">🎁 بسته‌های ویژه</button><button data-t="packs" class="' + (shopTab === 'packs' ? 'on' : '') + '">📦 بسته‌های شروع</button></div>';
+  const TB = [['units', '☢️', 'یگان‌ها'], ['models', '🎨', 'مدل‌ها'], ['bundles', '🎁', 'بسته‌ها'], ['packs', '📦', 'شروع']];
+  let h = '<div class="ps-tabs">' + TB.map(x => '<button data-t="' + x[0] + '" class="' + (shopTab === x[0] ? 'on' : '') + '"><b>' + x[1] + '</b>' + x[2] + '</button>').join('') + '</div>';
   if (shopTab === 'units') {
-    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') + unitCard('thaad') + unitCard('h20') + unitCard('j36') +
-      '<div class="ps-soon">✨ یگان‌ها و سلاح‌های ویژهٔ بیشتر به‌زودی…</div>';
+    h += unitsTab();
   } else if (shopTab === 'models') {
-    h += modelCard('fighter_skin') + modelCard('tank_skin') + modelCard('aa_short_skin') + modelCard('aa_long_skin') + modelCard('inf_basic_skin') + modelCard('inf_adv_skin') + modelCard('arty_basic_skin') + modelCard('arty_adv_skin') + '<div class="ps-soon">🎨 مدل‌های سه‌بعدی بیشتر به‌زودی…</div>';
+    h += '<div class="ps-grid">' + modelCard('fighter_skin') + modelCard('tank_skin') + modelCard('aa_short_skin') + modelCard('aa_long_skin') + modelCard('inf_basic_skin') + modelCard('inf_adv_skin') + modelCard('arty_basic_skin') + modelCard('arty_adv_skin') + '<div class="ps-soon">🎨 مدل‌های سه‌بعدی بیشتر به‌زودی…</div></div>';
   } else if (shopTab === 'bundles') {
-    h += BUNDLES.map(bundleCard).join('') + '<div class="ps-soon">🎁 با خرید هر بسته، محتویات آن واقعاً به موجودی بازی شما اضافه می‌شود (هر بسته قابل خرید چندباره است).</div>';
+    h += '<div class="ps-grid">' + BUNDLES.map(bundleCard).join('') + '<div class="ps-soon">🎁 با خرید هر بسته، محتویات آن واقعاً به موجودی بازی شما اضافه می‌شود (هر بسته قابل خرید چندباره است).</div></div>';
   } else h += '<div id="pgShop2"></div>';
-  body.innerHTML = h;
+  body.innerHTML = h; body.classList.toggle('anim', shopAnim); shopAnim = false;
   m.querySelector('.ps-bal span').textContent = fa(P.usd);
-  body.querySelectorAll('.ps-tabs button').forEach(b => b.onclick = () => { shopTab = b.dataset.t; renderShopModal(); });
+  body.querySelectorAll('.ps-tabs button').forEach(b => b.onclick = () => { shopTab = b.dataset.t; shopAnim = true; renderShopModal(); document.getElementById('pgShopM').scrollTo({ top: 0, behavior: 'smooth' }); });
+  body.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { shopCountry = b.dataset.fc; shopAnim = true; renderShopModal(); });
+  body.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { shopType = b.dataset.ft; shopAnim = true; renderShopModal(); });
+  body.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { shopSort = { def: 'asc', asc: 'desc', desc: 'def' }[shopSort]; shopAnim = true; renderShopModal(); });
+  body.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const id = b.dataset.more, c = b.closest('.ps-card'); if (shopOpen.has(id)) shopOpen.delete(id); else shopOpen.add(id); c.classList.toggle('open', shopOpen.has(id)); setTimeout(() => body.querySelectorAll('.ps-stat i').forEach(i => i.style.width = i.dataset.w + '%'), 30); });
   if (shopTab === 'packs') renderShop();
   setTimeout(() => body.querySelectorAll('.ps-stat i').forEach(i => i.style.width = i.dataset.w + '%'), 80);
   pvKick();
@@ -44322,11 +44471,11 @@ function openShop() {
   let m = document.getElementById('pgShopM');
   if (!m) {
     m = document.createElement('div'); m.id = 'pgShopM'; m.className = 'hidden';
-    m.innerHTML = '<div class="ps-top"><h2>🛒 فروشگاه</h2><div class="ps-bal">💵 <span>۰</span></div><button class="ps-x">✕</button></div><div class="ps-body"></div>';
+    m.innerHTML = '<div class="ps-top"><div class="ps-ttl"><h2>🛒 فروشگاه ویژه</h2><small>یگان‌های اختصاصی · مدل‌های سه‌بعدی · بسته‌ها</small></div><div class="ps-bal"><i class="ps-coin">$</i><span>۰</span></div><button class="ps-x">✕</button></div><div class="ps-body"></div>';
     document.body.appendChild(m);
     m.querySelector('.ps-x').onclick = () => { m.classList.add('hidden'); renderShop(); renderBar(); };
   }
-  shopTab = 'units'; m.classList.remove('hidden'); renderShopModal();
+  shopTab = 'units'; shopCountry = 'all'; shopType = 'all'; shopAnim = true; m.classList.remove('hidden'); m.scrollTop = 0; renderShopModal();
 }
 
 window.PG = { openShop, owns: id => !!P.owned[id], celebrate, P: () => P, earn, win, openModal, levelOf: lvlOf, reset() { P = norm({}); save(); renderAll(); }, addXp: n => { addXp(n); renderAll(); }, locked: countryLocked };
