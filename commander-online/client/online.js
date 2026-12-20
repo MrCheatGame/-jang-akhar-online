@@ -163,6 +163,7 @@ V.home = async function () {
   S.friends = fr; S.alliance = al;
   const dot = on => `<span class="dot ${on ? 'on' : ''}"></span>`;
   setScr(`<div class="scr">${topbar()}<div class="scroll">
+    ${(() => { const st = S.me.stats || {}, g = st.games || 0, wr = g ? Math.round(st.wins * 100 / g) : 0; return `<div class="pbanner"><div class="av">🎖️</div><div class="pi"><b>${nm(S.me.uid, S.me.display_name)}</b><div class="bar2"><i style="width:${wr}%"></i></div><small>${fa(st.wins || 0)} برد از ${fa(g)} بازی</small></div><div class="wr"><b>${fa(wr)}٪</b><span>نرخ برد</span></div></div>`; })()}
     <div class="card"><h3>⚔️ حالت‌های بازی آنلاین</h3><div class="modes">
       <button class="mode" data-a="playDuel"><div class="e">🗡️</div><b>دوئل</b><div class="sub">تک به تک</div><span class="rw">🏆 ${fa(S.cat.cfg.reward.duel)} سکه</span></button>
       <button class="mode team" data-a="playTeam"><div class="e">🛡️</div><b>نبرد تیمی</b><div class="sub">چهار به چهار</div><span class="rw">🏆 ${fa(S.cat.cfg.reward.team)} سکه برای هر نفر</span></button></div></div>

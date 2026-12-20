@@ -265,3 +265,99 @@
 #onl .inv-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13.5px;border-bottom:1px solid rgba(148,163,184,.1)}
 #onl .inv-row span{color:#94a3b8}#onl .inv-row b.g{color:#86efac}
 #onl .inv-note{margin:12px 0;color:#94a3b8;font-size:12px;text-align:center}
+
+/* ===================== طراحی نسخهٔ ۲ (ظاهر بازی‌های آنلاین) ===================== */
+#onl{background:radial-gradient(700px 420px at 90% -8%,rgba(251,191,36,.16),transparent 60%),radial-gradient(640px 420px at 0% 100%,rgba(56,189,248,.14),transparent 60%),repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 2px,transparent 2px 14px),linear-gradient(180deg,#0b1326,#050912)}
+#onl .top{backdrop-filter:none;-webkit-backdrop-filter:none;padding:10px 12px;background:linear-gradient(180deg,#16233d,#0d1628);border-bottom:2px solid rgba(251,191,36,.45);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#onl .burger{width:44px;height:44px;border-radius:14px;border:0;background:linear-gradient(180deg,#fcd34d,#d99a10);color:#3b2a05;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 4px 0 #8a5a06,0 8px 14px rgba(0,0,0,.4)}
+#onl .burger:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 1px 0 #8a5a06}
+#onl .burger .dot{top:-4px;left:-4px;width:14px;height:14px;border:2px solid #0d1628}
+#onl .pname{font-size:16px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+#onl .pname small{display:inline-block;margin-top:2px;padding:1px 8px;border-radius:99px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:#7dd3fc;font-size:10px;font-weight:700}
+#onl .coin{padding:5px 8px 5px 5px;gap:8px;background:linear-gradient(180deg,#0a0f1b,#1b1608);border:2px solid #e0a814;box-shadow:inset 0 0 14px rgba(251,191,36,.18),0 3px 0 #7a5206,0 8px 14px rgba(0,0,0,.4);font-size:16px}
+#onl .coin i{width:26px;height:26px}
+#onl .coin .plus{width:24px;height:24px;font-size:19px;margin-right:2px}
+#onl .scroll{padding:14px 14px 90px}
+/* کارت‌ها */
+#onl .card{position:relative;border-radius:20px;padding:16px 14px 14px;margin-bottom:14px;background:linear-gradient(180deg,rgba(28,42,68,.95),rgba(12,19,34,.97));border:1px solid rgba(148,163,184,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 24px rgba(0,0,0,.4);overflow:hidden}
+#onl .card::before{content:"";position:absolute;top:0;right:0;left:0;height:3px;background:linear-gradient(90deg,transparent,#fbbf24 30%,#fde68a 50%,#fbbf24 70%,transparent);opacity:.85}
+#onl .card h3{font-size:15.5px;font-weight:900;margin-bottom:12px;padding-bottom:10px;border-bottom:1px dashed rgba(148,163,184,.2);color:#f1f5f9}
+#onl .card h3 small{padding:2px 9px;border-radius:99px;background:rgba(34,197,94,.14);color:#4ade80;font-weight:800}
+/* دکمه‌ها (سه‌بعدی) */
+#onl .btn{border-radius:14px;padding:11px 18px;font-weight:900;font-size:14px;letter-spacing:.2px;color:#2b1d03;background:linear-gradient(180deg,#fde68a,#f5b014 55%,#e09a0c);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 4px 0 #8a5a06,0 9px 16px rgba(0,0,0,.35);text-shadow:0 1px 0 rgba(255,255,255,.35);transition:transform .08s,box-shadow .08s}
+#onl .btn:active{transform:translateY(3px);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 1px 0 #8a5a06,0 3px 8px rgba(0,0,0,.3)}
+#onl .btn.sec{color:#e2e8f0;text-shadow:none;background:linear-gradient(180deg,#34415c,#222d44);border:0;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 0 #111827,0 9px 14px rgba(0,0,0,.3)}
+#onl .btn.sec:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 1px 0 #111827}
+#onl .btn.grn{color:#032413;background:linear-gradient(180deg,#86efac,#22c55e 55%,#16a34a);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 4px 0 #0d6b2d,0 9px 16px rgba(0,0,0,.35)}
+#onl .btn.grn:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 1px 0 #0d6b2d}
+#onl .btn.red{background:linear-gradient(180deg,#fca5a5,#ef4444 55%,#b91c1c);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 4px 0 #7f1d1d,0 9px 16px rgba(0,0,0,.35)}
+#onl .btn.red:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 1px 0 #7f1d1d}
+#onl .btn.sm{padding:8px 13px;font-size:12.5px;border-radius:11px;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 3px 0 #8a5a06,0 6px 10px rgba(0,0,0,.3)}
+#onl .btn.sec.sm{box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 3px 0 #111827,0 6px 10px rgba(0,0,0,.3)}
+#onl .btn.grn.sm{box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 3px 0 #0d6b2d,0 6px 10px rgba(0,0,0,.3)}
+#onl .btn.wide{padding:14px;font-size:16px}
+#onl .btn:disabled{box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 3px 0 #111827;transform:none}
+/* مودهای بازی */
+#onl .modes{gap:13px}
+#onl .mode{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:22px;border:2px solid #e0a814;padding:18px 10px 16px;background:radial-gradient(180px 130px at 50% 22%,rgba(251,191,36,.38),transparent 72%),linear-gradient(180deg,#2a2210,#120e06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 5px 0 #6b4605,0 14px 26px rgba(0,0,0,.5)}
+#onl .mode::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.1),transparent 40%);pointer-events:none}
+#onl .mode:active{transform:translateY(4px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 1px 0 #6b4605}
+#onl .mode .e{font-size:58px;line-height:1;filter:drop-shadow(0 6px 14px rgba(251,191,36,.7));margin-bottom:4px}
+#onl .mode b{font-size:21px;font-weight:900;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+#onl .mode .sub{color:#d7c58d}
+#onl .mode .rw{margin-top:10px;padding:6px 13px;background:linear-gradient(180deg,#fde68a,#f5b014);color:#3b2a05;font-weight:900;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 2px 0 #8a5a06}
+#onl .mode.team{border-color:#38bdf8;background:radial-gradient(180px 130px at 50% 22%,rgba(56,189,248,.38),transparent 72%),linear-gradient(180deg,#112543,#07101f);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 5px 0 #0c4a6e,0 14px 26px rgba(0,0,0,.5)}
+#onl .mode.team:active{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 1px 0 #0c4a6e}
+#onl .mode.team .e{filter:drop-shadow(0 6px 14px rgba(56,189,248,.8))}
+#onl .mode.team .sub{color:#9fd3ef}
+#onl .mode.team .rw{background:linear-gradient(180deg,#bae6fd,#38bdf8);color:#05243a;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 2px 0 #0c4a6e}
+/* ورودی‌ها و تب‌ها */
+#onl .inp{border-radius:14px;border:2px solid rgba(148,163,184,.3);background:linear-gradient(180deg,rgba(2,6,14,.85),rgba(8,14,26,.85));box-shadow:inset 0 3px 8px rgba(0,0,0,.5)}
+#onl .inp:focus{border-color:#fbbf24;box-shadow:inset 0 3px 8px rgba(0,0,0,.5),0 0 0 3px rgba(251,191,36,.2)}
+#onl .tabs{padding:5px;border-radius:16px;background:rgba(2,6,14,.75);border:1px solid rgba(148,163,184,.18);box-shadow:inset 0 3px 8px rgba(0,0,0,.45)}
+#onl .tab{padding:11px 6px;border-radius:12px;font-weight:900}
+#onl .tab.on{color:#2b1d03;background:linear-gradient(180deg,#fde68a,#f5b014);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 3px 0 #8a5a06}
+#onl .seg button{border-radius:12px;font-weight:800}
+#onl .seg button.on{background:linear-gradient(180deg,#fde68a,#f5b014);color:#2b1d03;border-color:#fde68a}
+/* لیست‌ها */
+#onl .item{padding:11px 8px;border-radius:13px;margin-bottom:6px;border:1px solid rgba(148,163,184,.1);background:rgba(2,8,18,.35)}
+#onl .item:last-child{border:1px solid rgba(148,163,184,.1)}
+#onl .dot.on{box-shadow:0 0 0 3px rgba(34,197,94,.2),0 0 10px #22c55e}
+#onl .badge{border:1px solid currentColor;font-weight:900}
+/* صفحهٔ فرعی */
+#onl .head{padding:10px 12px;background:linear-gradient(180deg,#16233d,#0d1628);border-bottom:2px solid rgba(251,191,36,.45);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#onl .head h2{font-size:18px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+#onl .back{width:42px;height:42px;border-radius:13px;border:0;color:#e2e8f0;background:linear-gradient(180deg,#34415c,#222d44);box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 3px 0 #111827}
+#onl .back:active{transform:translateY(2px);box-shadow:0 1px 0 #111827}
+/* منو */
+#onl .drawer{background:linear-gradient(180deg,#14213a,#080d19);border-left:2px solid #e0a814;box-shadow:-18px 0 40px rgba(0,0,0,.65)}
+#onl .drawer h4{font-size:19px;font-weight:900;padding-bottom:10px;border-bottom:2px solid rgba(251,191,36,.35)}
+#onl .mi{border-radius:15px;padding:13px;margin:5px 0;background:linear-gradient(180deg,rgba(40,56,88,.7),rgba(20,30,50,.8));border:1px solid rgba(148,163,184,.2);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+#onl .mi:active{transform:translateY(2px);box-shadow:none}
+#onl .mi .ic{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:rgba(251,191,36,.12);font-size:20px}
+/* فروشگاه سکه و حساب */
+#onl .pack{border-radius:20px;padding:18px 10px 14px;background:radial-gradient(150px 90px at 50% 0%,rgba(251,191,36,.3),transparent 72%),linear-gradient(180deg,#1f2c4b,#0b1222);border:2px solid rgba(224,168,20,.7);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05),0 4px 0 #6b4605,0 12px 22px rgba(0,0,0,.4)}
+#onl .pack b{font-size:26px;font-weight:900;text-shadow:0 0 14px rgba(251,191,36,.55)}
+#onl .pack .ribbon{top:-10px;right:50%;transform:translateX(50%);padding:3px 14px;font-size:11px;background:linear-gradient(180deg,#f87171,#b91c1c);box-shadow:0 3px 0 #7f1d1d}
+#onl .hero{position:relative;overflow:hidden;border-radius:22px;border:2px solid #e0a814;padding:22px 10px;background:radial-gradient(240px 150px at 50% 0%,rgba(251,191,36,.35),transparent 72%),linear-gradient(180deg,#1f2c4b,#0b1222);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 5px 0 #6b4605,0 14px 26px rgba(0,0,0,.45)}
+#onl .stat{border-radius:17px;padding:15px 10px;background:linear-gradient(180deg,rgba(28,42,68,.9),rgba(10,16,30,.95));border:1px solid rgba(148,163,184,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 0 rgba(0,0,0,.35)}
+#onl .stat b{font-size:26px;font-weight:900}
+#onl .crow{border-radius:17px;padding:12px 13px;background:linear-gradient(90deg,rgba(32,46,74,.95),rgba(14,22,38,.95));border:1px solid rgba(148,163,184,.2);box-shadow:0 3px 0 rgba(0,0,0,.35)}
+#onl .crow:active{transform:translateY(2px);box-shadow:none}
+#onl .ccard{border-radius:16px;padding:12px 6px;border-width:2px;background:linear-gradient(180deg,#22304f,#0c1424);box-shadow:0 3px 0 rgba(0,0,0,.4)}
+#onl .ccard.mine{box-shadow:0 0 18px rgba(34,197,94,.45),0 3px 0 rgba(0,0,0,.4)}
+#onl .slot{border-radius:17px}
+#onl .cartbar{background:linear-gradient(180deg,#14213a,#070b14);border-top:2px solid #e0a814;box-shadow:0 -8px 22px rgba(0,0,0,.5)}
+#onl .toast{border-radius:16px;border-width:2px;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+#onl .ttl{font-weight:900;filter:drop-shadow(0 2px 6px rgba(251,191,36,.4))}
+/* کارت پروفایل بالای صفحهٔ اصلی */
+#onl .pbanner{position:relative;display:flex;align-items:center;gap:13px;margin-bottom:14px;padding:14px;border-radius:22px;border:2px solid rgba(56,189,248,.55);background:radial-gradient(220px 110px at 100% 0%,rgba(56,189,248,.28),transparent 70%),linear-gradient(180deg,#16284a,#0a1224);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 4px 0 #0c3a5c,0 12px 22px rgba(0,0,0,.4)}
+#onl .pbanner .av{flex:none;width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:30px;background:linear-gradient(180deg,#fde68a,#f5b014);box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 3px 0 #8a5a06}
+#onl .pbanner .pi{flex:1;min-width:0}
+#onl .pbanner .pi b{display:block;font-size:16px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#onl .pbanner .pi .bar2{height:8px;border-radius:9px;margin-top:8px;background:rgba(2,6,14,.8);overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.5)}
+#onl .pbanner .pi .bar2 i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#22c55e,#fbbf24)}
+#onl .pbanner .pi small{display:block;margin-top:4px;font-size:11px;color:#9fb0c6}
+#onl .pbanner .wr{flex:none;text-align:center;padding:6px 10px;border-radius:14px;background:rgba(2,6,14,.6);border:1px solid rgba(251,191,36,.4)}
+#onl .pbanner .wr b{display:block;font-size:19px;color:#fde68a}
+#onl .pbanner .wr span{font-size:10px;color:#9fb0c6}
