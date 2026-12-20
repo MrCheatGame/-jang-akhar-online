@@ -11871,19 +11871,20 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   publishStrikeNews(sourceCity, targetHex, targetOwner, sDef);
 
   // Check Enemy Air Defense Interception in radius
-  let aaReduction = 0, aaStealthBlk = 0;
+  let aaReduction = 0, aaStealthBlk = 0, aaAdv = false;
   const aaPos = [];
   for (const u of Object.values(gameState.units)) {
     if (u.owner === targetOwner) {
       const uDef = RSCH.land(LAND_UNIT_TYPES[u.type], u.owner);
       if (uDef.category === 'aa' && !(typeof empHit === 'function' && empHit(u.q, u.r, u.owner)) && hexDistance(u, targetHex) <= uDef.aaRadius && (!sDef.unstoppable || uDef.antiStealth) && sDef.id !== 'bomber_b2') {
         aaReduction = Math.max(aaReduction, uDef.aaBlock);
+        if (uDef.antiStealth) aaAdv = true;
         if (uDef.stealthBlock) aaStealthBlk = Math.max(aaStealthBlk, uDef.stealthBlock);
         aaPos.push(hexToPixel(u.q, u.r));
       }
     }
   }
-  { const _stl = (RSCH.air(sDef, sourceCity.owner) || sDef).stealth || 0; if (_stl && aaReduction > 0) aaReduction *= (1 - _stl); if (_stl && aaStealthBlk) aaReduction = Math.max(aaReduction, aaStealthBlk); }   // THAAD: دست‌کم ۷۰٪ رهگیری رادارگریز
+  { const _stl = (RSCH.air(sDef, sourceCity.owner) || sDef).stealth || 0; if (_stl && aaReduction > 0) aaReduction *= (1 - _stl); { const _sb = sDef.advAaBlock ? (aaAdv ? sDef.advAaBlock : 0) : aaStealthBlk; if (_stl && _sb) aaReduction = Math.max(aaReduction, _sb); } }   // THAAD: دست‌کم ۷۰٪ رهگیری رادارگریز
 
   // سرنوشت جنگنده/بمب‌افکن: سالم ← بازگشت به فرودگاه، آسیب‌دیده/ساقط ← حذف از موجودی
   if (sourceCity.fac && sourceCity.fac.type === 'airport' && (sDef.weaponType === 'fighter' || sDef.weaponType === 'bomber') && !sDef.isWarhead && sourceCity.owner === gameState.playerCountry) {
@@ -11939,7 +11940,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   const kind = /^missile/.test(sDef.id) ? 'missile' : (/^drone/.test(sDef.id) ? 'drone' : 'jet');
   const dist = hexDistance(sourceCity, targetHex);
   const dur = kind === 'missile' ? Math.min(330, 140 + dist * 8) : kind === 'drone' ? Math.min(340, 160 + dist * 10) : Math.min(300, 130 + dist * 7);
-  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id) || sDef.id === 'tu160', b2: sDef.id === 'bomber_b2', tu160: sDef.id === 'tu160', f35: sDef.id === 'f35', su57: sDef.id === 'su57', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: (/^bomber/.test(sDef.id) || sDef.id === 'tu160') ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
+  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20', b2: sDef.id === 'bomber_b2', tu160: sDef.id === 'tu160', h20: sDef.id === 'h20', f35: sDef.id === 'f35', su57: sDef.id === 'su57', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: (/^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20') ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
 }
 
 
@@ -18954,6 +18955,8 @@ function createProjectile3D(a) {
       buildB2Model3D(g, jb);
     } else if (isBomber && a.tu160 && window.TU160 && window.TU160.tpl && typeof window.buildTU160Model3D === 'function') {
       window.buildTU160Model3D(g, jb);
+    } else if (isBomber && a.h20 && window.H20GLB && window.H20GLB.tpl && typeof window.buildH20Model3D === 'function') {
+      window.buildH20Model3D(g, jb);
     } else if (isBomber) {
       jb.add(GEO.box, '#475569', 0, 0.2, 0, 4.4, 2.8, 16.5);
       jb.add(GEO.cone6, '#64748b', 0, -0.1, 9.8, 2.2, 4.2, 2.2, 0, Math.PI / 2);
@@ -40688,6 +40691,66 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 2500); else window.addEventListener('load', () => setTimeout(kick, 2500));
 })();
 </script>
+<script id="h20-mod">
+// ============================================================================
+//  🇨🇳 H-20 شیان — بمب‌افکن راهبردی رادارگریز چین (فقط با خرید از فروشگاه باز می‌شود)
+//  قدرت ۲۴۳ · سلامتی ۲۳۰ · برد ۹۳ · رادارگریزی ۸۰٪ — پدافند پیشرفته (THAAD، S-400 و…) فقط ۵۵٪ آن را رهگیری می‌کند
+// ============================================================================
+(function () {
+  'use strict';
+  const H20 = {
+    id: 'h20', name: 'بمب‌افکن رادارگریز H-20 شیان', icon: '🦇', weaponType: 'bomber', tier: 3, reqCityLvl: 3,
+    special: 'shop', onlyCountry: 'CHN', maxOwned: 4, stealth: 0.8, advAaBlock: 0.55, maxHp: 230,
+    cost: { money: 900, energy: 90 }, range: 93, dmg: 243, facDmg: 177,
+    desc: 'بال‌پرندهٔ رادارگریز چین: رادارگریزی ۸۰٪، برد پرواز ۹۳ خانه و قدرت ۲۴۳ · پدافند پیشرفته (مثل THAAD و S-400) فقط ۵۵٪ آن را رهگیری می‌کند · فقط چین (حداکثر ۴ فروند) · باید از فروشگاه (🛒) خریداری شود · تولید در فرودگاه سطح ۳ (فقط برای حملهٔ هوایی). هر پرواز ۹۰ سوخت جت'
+  };
+  try { AIR_STRIKE_TYPES.h20 = H20; } catch (e) { console.error('[h20] def', e); }
+  try { FUEL_UNIT_COST.h20 = { type: 'jet', amount: 90 }; } catch (e) { }
+
+  const T = window.H20GLB = { tpl: null, loading: null, def: H20 };
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_H20) return ok(b64ToArrayBuffer(window.MODEL3D_B64_H20));
+      const s = document.createElement('script'); s.src = 'models/h20-data.js?v=h20a';
+      s.onload = () => window.MODEL3D_B64_H20 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_H20)) : no(new Error('h20-data')); s.onerror = () => no(new Error('h20-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/h20.glb?v=h20a').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (o.geometry) o.geometry.dispose = () => { };
+          if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = Math.min(m.metalness == null ? 0.3 : m.metalness, 0.3); m.roughness = Math.max(m.roughness == null ? 0.8 : m.roughness, 0.8); m.userData = m.userData || {}; m.userData._shared = true; }
+        });
+        // نرمال‌سازی: دماغه به +Z (جهت اصلی مدل)، دهانهٔ بال ≈ ۲۸ واحد، مرکز روی مبدأ
+        const holder = new THREE.Group(); holder.add(scene);
+        let bb = new THREE.Box3().setFromObject(holder); const sz = bb.getSize(new THREE.Vector3()), k = 28 / Math.max(sz.x, 1e-6);
+        scene.scale.setScalar(k); bb = new THREE.Box3().setFromObject(holder); scene.position.sub(bb.getCenter(new THREE.Vector3()));
+        T.tpl = holder; return holder;
+      }).catch(e => { console.error('[h20] model', e); T.loading = null; return null; });
+  };
+  T.make = function (preview) {
+    const root = new THREE.Group(); root.add(T.tpl.clone(true));
+    if (preview) root.userData = { fly: 1 };
+    return root;
+  };
+  window.buildH20Model3D = function (g, jb) {
+    g.add(T.make());
+    // درخشش گرمایی بسیار کم (رادارگریز) — مثل B-2
+    const hm = () => new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 8), getMat('#fb923c', { emissive: 0xf97316, emissiveIntensity: 0.5 }));
+    const fl = new THREE.Group(); fl.position.set(0, T.flY == null ? 0.3 : T.flY, T.flZ == null ? -4.4 : T.flZ);
+    for (const x of [-1.4, 1.4]) { const m = hm(); m.rotation.x = -Math.PI / 2; m.position.set(x, 0, -1.1); fl.add(m); }
+    g.userData.flame = fl; g.userData.b2Done = true; g.add(fl);
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 3000); else window.addEventListener('load', () => setTimeout(kick, 3000));
+})();
+</script>
 <script id="thaad-mod">
 // ============================================================================
 //  🇺🇸 THAAD — سامانهٔ پدافند ضدموشک/هوایی آمریکا (مدل سه‌بعدی models/thaad.glb؛ پشتیبان Base64 برای WebView/file://)
@@ -43937,7 +44000,8 @@ const PV_MAKE = {
   arty_adv_skin: () => buildArtilleryMod3D(new THREE.Group(), _pvAnim(), '#f59e0b', true),
   su57: () => window.SU57.make(true),
   tu160: () => window.TU160.make(true),
-  thaad: () => window.THAAD3D.makePreview()
+  thaad: () => window.THAAD3D.makePreview(),
+  h20: () => window.H20GLB.make(true)
 };
 function pvInit() {
   if (PV.r || PV.bad) return !PV.bad;
@@ -43974,7 +44038,8 @@ function pvItem(id) {
 function pvDraw(cv, id, t) {
   if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;
   if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;
-  if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
+  if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;
+  if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   const it = pvItem(id), r = PV.r, cam = PV.cam;
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
   if (PV.W !== w || PV.H !== h) { r.setSize(w, h, false); PV.W = w; PV.H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -44131,6 +44196,11 @@ const SHOP_ITEMS = {
     stats: () => shopStat('❤️ سلامتی', 230, 300, '') + shopStat('⚔️ حمله', 75, 120, '') + shopStat('🛡️ دفاع', 73, 100, '') + shopStat('📡 پوشش', 13, 14, '', '۱۳ خانه') + shopStat('👣 حرکت', 8, 12, '', '۸ خانه') + shopStat('🎯 برد شلیک', 60, 80, '', '۶۰ خانه') + shopStat('👻 رهگیری رادارگریز', 70, 100, '', '۷۰٪'),
     req: ['🇺🇸 فقط آمریکا', '🎖️ پایگاه نظامی سطح ۳', '💰 ۹٬۰۰۰ پول', '⚙️ ۹۰۰ چرخ‌دنده', '⛽ ۶۰ گازوئیل (ساخت)', '⛽ هر حرکت: ۶۰ گازوئیل'],
     where: 'از پایگاه نظامی سطح ۳ (فقط آمریکا) بسازید' },
+  h20: { price: 3200, live: true, art: () => '<img alt="H-20" src="data:image/webp;base64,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">', name: '🦇 بمب‌افکن رادارگریز H-20 شیان', tag: '🇨🇳 ویژهٔ چین',
+    desc: 'بال‌پرندهٔ راهبردی چین با رادارگریزی ۸۰٪؛ برد پرواز ۹۳ خانه و قدرت ۲۴۳. فقط پدافند پیشرفته (مثل THAAD و S-400) می‌تواند آن را رهگیری کند و آن‌هم فقط با ۵۵٪ شانس. فقط برای چین؛ از فرودگاه سطح ۳ قابل اعزام است (فقط حملهٔ هوایی). حداکثر ۴ فروند هم‌زمان.',
+    stats: () => shopStat('💥 قدرت', 243, 300, '') + shopStat('🏭 قدرت علیه تأسیسات', 177, 300, '') + shopStat('❤️ سلامتی', 230, 300, '') + shopStat('🎯 برد پرواز', 93, 100, '', '۹۳ خانه') + shopStat('👻 رادارگریزی', 80, 100, '', '۸۰٪') + shopStat('🛡️ رهگیری توسط پدافند پیشرفته', 55, 100, '', '۵۵٪'),
+    req: ['🇨🇳 فقط چین', '🎖️ فرودگاه سطح ۳', '💰 ۹۰۰ پول', '⚡ ۹۰ انرژی', '⛽ ۹۰ سوخت جت / پرواز', '✈️ حداکثر ۴ فروند'],
+    where: 'از فرودگاه سطح ۳ (فقط چین) بسازید' },
   sub_nuke: { price: 3200, art: () => SUB_SVG, name: '🔱 زیردریایی هسته‌ای', tag: '🌊 جدید',
     desc: 'پرتاب‌گر پنهان کلاهک‌های هسته‌ای. با کلیک روی آن، کلاهک‌های موجود برای شلیک نمایش داده می‌شود و برد شلیک همان برد کلاهک است. سوخت از ذخیرهٔ اورانیوم.',
     stats: () => shopStat('❤️ سلامتی', 280, 300, '') + shopStat('👣 حرکت', 12, 14, '', '۱۲ خانه') + shopStat('🎯 اژدر', 8, 12, '', '۸ خانه') + shopStat('☢️ مصرف حرکت', 3, 4, '', '۳ اورانیوم'),
@@ -44150,7 +44220,7 @@ function renderShopModal() {
   const body = m.querySelector('.ps-body');
   let h = '<div class="ps-tabs"><button data-t="units" class="' + (shopTab === 'units' ? 'on' : '') + '">☢️ یگان‌های ویژه</button><button data-t="models" class="' + (shopTab === 'models' ? 'on' : '') + '">🎨 مدل‌های سه‌بعدی</button><button data-t="bundles" class="' + (shopTab === 'bundles' ? 'on' : '') + '">🎁 بسته‌های ویژه</button><button data-t="packs" class="' + (shopTab === 'packs' ? 'on' : '') + '">📦 بسته‌های شروع</button></div>';
   if (shopTab === 'units') {
-    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') + unitCard('thaad') +
+    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') + unitCard('thaad') + unitCard('h20') +
       '<div class="ps-soon">✨ یگان‌ها و سلاح‌های ویژهٔ بیشتر به‌زودی…</div>';
   } else if (shopTab === 'models') {
     h += modelCard('fighter_skin') + modelCard('tank_skin') + modelCard('aa_short_skin') + modelCard('aa_long_skin') + modelCard('inf_basic_skin') + modelCard('inf_adv_skin') + modelCard('arty_basic_skin') + modelCard('arty_adv_skin') + '<div class="ps-soon">🎨 مدل‌های سه‌بعدی بیشتر به‌زودی…</div>';
