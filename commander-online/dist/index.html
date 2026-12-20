@@ -8525,6 +8525,11 @@ const LAND_UNIT_TYPES = {
     cost: { money: 10000, gear: 1000 }, moveEnergy: 22, moveRange: 8, attackRange: 6, aaRadius: 12, aaBlock: 0.92, antiStealth: true,
     maxHp: 230, atk: 65, def: 69, desc: 'سامانهٔ پدافند دوربردِ روسی؛ رهگیری ۹۲٪ حملات هوایی و موشکی (حتی رادارگریز) در شعاع ۱۲ خانه. فقط روسیه · پایگاه نظامی سطح ۳ + خرید از فروشگاه · سوخت ساخت و حرکت: ۶۰ گازوئیل'
   },
+  thaad: {
+    id: 'thaad', name: 'سامانهٔ پدافندی THAAD', icon: '🛰️', category: 'aa', tier: 3, reqCityLvl: 3, special: 'shop', onlyCountry: 'USA',
+    cost: { money: 9000, gear: 900 }, moveEnergy: 20, moveRange: 8, attackRange: 60, aaRadius: 13, aaBlock: 0.85, stealthBlock: 0.7, antiStealth: true,
+    maxHp: 230, atk: 75, def: 73, desc: 'سامانهٔ پدافند دوربرد آمریکایی: پوشش ۱۳ خانه، رهگیری ۸۵٪ حملات هوایی و موشکی و ۷۰٪ رهگیری رادارگریزها؛ برد شلیک ۶۰ خانه. لوله‌های لانچر پیش از حرکت بسته و پس از توقف دوباره باز می‌شوند. فقط آمریکا · پایگاه نظامی سطح ۳ + خرید از فروشگاه · سوخت ساخت و حرکت: ۶۰ گازوئیل'
+  },
   arty_basic: {
     id: 'arty_basic', name: 'توپخانه معمولی', icon: '💣', category: 'artillery', tier: 1, reqCityLvl: 1,
     cost: { money: 125, gear: 46 }, moveEnergy: 10, moveRange: 3, attackRange: 2,
@@ -11183,7 +11188,7 @@ function moveUnitToHex(unit, targetHex) {
   unit.moved = unit.movesUsed >= (uDef.maxMoves || 1);
   targetHex.unitId = unit.id;
 
-  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now(), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
+  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' ? 1350 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
   if (unit.owner === gameState.playerCountry) GameAudio.playUnitMove(uDef.category);
 
   if (unit.owner === gameState.playerCountry) {
@@ -11866,18 +11871,19 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   publishStrikeNews(sourceCity, targetHex, targetOwner, sDef);
 
   // Check Enemy Air Defense Interception in radius
-  let aaReduction = 0;
+  let aaReduction = 0, aaStealthBlk = 0;
   const aaPos = [];
   for (const u of Object.values(gameState.units)) {
     if (u.owner === targetOwner) {
       const uDef = RSCH.land(LAND_UNIT_TYPES[u.type], u.owner);
       if (uDef.category === 'aa' && !(typeof empHit === 'function' && empHit(u.q, u.r, u.owner)) && hexDistance(u, targetHex) <= uDef.aaRadius && (!sDef.unstoppable || uDef.antiStealth) && sDef.id !== 'bomber_b2') {
         aaReduction = Math.max(aaReduction, uDef.aaBlock);
+        if (uDef.stealthBlock) aaStealthBlk = Math.max(aaStealthBlk, uDef.stealthBlock);
         aaPos.push(hexToPixel(u.q, u.r));
       }
     }
   }
-  { const _stl = (RSCH.air(sDef, sourceCity.owner) || sDef).stealth || 0; if (_stl && aaReduction > 0) aaReduction *= (1 - _stl); }   // رادارگریز: اثر پدافند ۴۵٪ کمتر
+  { const _stl = (RSCH.air(sDef, sourceCity.owner) || sDef).stealth || 0; if (_stl && aaReduction > 0) aaReduction *= (1 - _stl); if (_stl && aaStealthBlk) aaReduction = Math.max(aaReduction, aaStealthBlk); }   // THAAD: دست‌کم ۷۰٪ رهگیری رادارگریز
 
   // سرنوشت جنگنده/بمب‌افکن: سالم ← بازگشت به فرودگاه، آسیب‌دیده/ساقط ← حذف از موجودی
   if (sourceCity.fac && sourceCity.fac.type === 'airport' && (sDef.weaponType === 'fighter' || sDef.weaponType === 'bomber') && !sDef.isWarhead && sourceCity.owner === gameState.playerCountry) {
@@ -18697,6 +18703,7 @@ function buildUnit3D(unit, co) {
   const anim = { turret: null, wheels: [], soldiers: [], legs: [], radar: null, barrel: null };
   const team = muteColor(co.light, 0.85, 0.95);
   if (unit.type === 'tank_nuke') { return buildNukeTank3D(root, anim, team); }
+  if (unit.type === 'thaad' && window.THAAD3D) { if (window.THAAD3D.tpl) return window.THAAD3D.build(root, anim, team); window.THAAD3D.load(); }
   if (uDef.category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) { return buildVintageTank3D(root, anim, team, adv); }
   if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
   if (unit.type === 'aa_nuke') { return buildNukeAA3D(root, anim, team); }
@@ -20076,7 +20083,7 @@ function syncEntities3D(now, dt) {
       if (e0) { unitGroup.remove(e0.group); disposeObject3D(e0.group); delete unitMeshes[u.id]; }
       continue;
     }
-    const sig = `${u.owner}_${u.type}` + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
+    const sig = `${u.owner}_${u.type}` + ((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
     const targetP = hexToPixel(u.q, u.r);
     let entry = unitMeshes[u.id];
     if (!entry || entry.sig !== sig) {
@@ -20091,11 +20098,14 @@ function syncEntities3D(now, dt) {
     }
 
     const v = vis(u.id);
-    let px = targetP.x, pz = targetP.y, moving = false;
+    let px = targetP.x, pz = targetP.y, moving = false, prep = false;
     if (v.mv) {
       const k = (now - v.mv.t0) / v.mv.dur;
       if (k >= 1) {
         v.mv = null;
+      } else if (k < 0) {   // THAAD: لوله‌های لانچر در حال بسته شدن‌اند؛ هنوز حرکت نکرده
+        prep = true; px = v.mv.fx; pz = v.mv.fy;
+        const dx = targetP.x - v.mv.fx, dz = targetP.y - v.mv.fy; if (Math.hypot(dx, dz) > 0.1) v.yaw = Math.atan2(dx, dz);
       } else {
         const e = k * k * (3 - 2 * k);
         px = v.mv.fx + (targetP.x - v.mv.fx) * e;
@@ -20131,6 +20141,10 @@ function syncEntities3D(now, dt) {
       }
     }
     if (ud.glow) for (let gi = 0; gi < ud.glow.length; gi++) { const gm = ud.glow[gi]; gm.mat.opacity = 0.55 + 0.4 * Math.sin(t * 3.2 + gm.ph); }
+    if (ud.launch) {   // THAAD: حرکت ← لانچر بسته؛ توقف ← لانچر باز و آمادهٔ شلیک
+      const Ln = ud.launch, tgt = (moving || prep) ? 0 : Ln.open, stp = 0.75 * (SETTINGS.animSpeed || 1) * dt, dl = tgt - Ln.a;
+      Ln.a += Math.abs(dl) <= stp ? dl : Math.sign(dl) * stp; Ln.piv.rotation.x = Ln.a;
+    }
     if (ud.spin) ud.spin.rotation.z += 1.6 * dt;
     if (ud.barrel) ud.barrel.position.z = (ud.barrel.userData.baseZ ?? 0) - fk * 1.8;
     if (ud.legs) ud.legs.forEach((pair, idx) => { const sw = moving ? Math.sin(t * 14 + idx) * 0.8 : 0; pair[0].rotation.x = sw; pair[1].rotation.x = -sw; });
@@ -26906,6 +26920,7 @@ const FUEL_UNIT_COST = {
   tank_nuke: { type: 'uranium', amount: 2 },
   aa_nuke: { type: 'uranium', amount: 3 },
   s400: { type: 'diesel', amount: 60 },
+  thaad: { type: 'diesel', amount: 60 },
   sub_nuke: { type: 'uranium', amount: 3 },
   arty_basic: { type: 'benzine', amount: 10 },
   arty_adv: { type: 'benzine', amount: 15 },
@@ -37262,7 +37277,7 @@ function w3RenderNeutral() {
     });
     hook('buildUnit3D', (unit, co) => {
       if (!C3D.items.length) return null;
-      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400') return null;
+      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400' || unit.type === 'thaad') return null;
       const r = resolve(['unit:' + unit.type, 'unit:' + uDef.category], uDef.tier === 2 ? 2 : 1, unit.id);
       return r ? buildUnitCustom(unit, co, r, uDef) : null;
     });
@@ -40673,6 +40688,69 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 2500); else window.addEventListener('load', () => setTimeout(kick, 2500));
 })();
 </script>
+<script id="thaad-mod">
+// ============================================================================
+//  🇺🇸 THAAD — سامانهٔ پدافند ضدموشک/هوایی آمریکا (مدل سه‌بعدی models/thaad.glb؛ پشتیبان Base64 برای WebView/file://)
+//  مدل به دو بخش «chassis» (کامیون) و «launcher» (جعبهٔ ۸ لولهٔ پرتاب) تقسیم شده است:
+//  لانچر پیش از حرکت پایین می‌آید (لوله‌ها بسته می‌شوند)، بعد یگان حرکت می‌کند، و پس از توقف دوباره بالا می‌رود (آمادهٔ شلیک).
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.THAAD3D = { tpl: null, loading: null, OPEN: -0.92, SPEED: 0.75 };   // OPEN: زاویهٔ بالا آمدن لانچر (رادیان؛ منفی = دماغه بالا)
+  const K = 22 / 1.167;                                                                    // مقیاس: طول ≈ ۲۲ واحد (هم‌اندازهٔ S-400)
+  const HINGE = [0, 0.175, -0.52];                                                         // لولای عقب لانچر (مختصات خام مدل)
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_THAAD) return ok(b64ToArrayBuffer(window.MODEL3D_B64_THAAD));
+      const s = document.createElement('script'); s.src = 'models/thaad-data.js?v=thaad1';
+      s.onload = () => window.MODEL3D_B64_THAAD ? ok(b64ToArrayBuffer(window.MODEL3D_B64_THAAD)) : no(new Error('thaad-data')); s.onerror = () => no(new Error('thaad-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/thaad.glb?v=thaad1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (o.geometry) o.geometry.dispose = () => { };           // قالب مشترک است؛ حذف یگان نباید آن را آزاد کند
+          if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = Math.min(m.metalness == null ? 0.25 : m.metalness, 0.25); m.roughness = Math.max(m.roughness == null ? 0.85 : m.roughness, 0.85); m.userData = m.userData || {}; m.userData._shared = true; }
+        });
+        const bb = new THREE.Box3().setFromObject(scene); T.bb = bb;
+        T.off = [-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2];
+        T.tpl = scene; return scene;
+      }).catch(e => { console.error('[thaad] model', e); T.loading = null; return null; });
+  };
+  // ساخت یک نمونه: { root, piv } — piv همان لولای لانچر است (rotation.x)
+  T.make = function (preview) {
+    const root = new THREE.Group(), S = new THREE.Group(), inner = T.tpl.clone(true);
+    S.scale.setScalar(K); S.position.set(T.off[0] * K, T.off[1] * K, T.off[2] * K); S.add(inner); root.add(S);
+    let L = null; inner.traverse(o => { if (o.isMesh && o.name === 'launcher') L = o; });
+    const piv = new THREE.Group();
+    if (L) { const par = L.parent; piv.position.set(HINGE[0], HINGE[1], HINGE[2]); par.add(piv); piv.add(L); L.position.set(-HINGE[0], -HINGE[1], -HINGE[2]); }
+    const L0 = { piv, a: 0, open: T.OPEN };
+    root.userData = { launch: L0 };
+    if (preview) { piv.rotation.x = T.OPEN; L0.a = T.OPEN; }
+    return root;
+  };
+  // یگان داخل بازی (شروع با لانچر بسته؛ پس از ظهور به‌آرامی باز می‌شود)
+  T.build = function (root, anim, team) {
+    const m = T.make(false); root.add(m);
+    const mk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 1.4), new THREE.MeshBasicMaterial({ color: team })); mk.position.set(0, T.mkY || 5.05, T.mkZ || 7.6); root.add(mk);   // نوار رنگ تیم روی سقف کابین
+    anim.launch = m.userData.launch; root.userData = anim; return root;
+  };
+  // پیش‌نمایش فروشگاه: هر چند ثانیه لوله‌ها بسته و دوباره باز می‌شوند
+  T.makePreview = function () {
+    const m = T.make(true), L = m.userData.launch;
+    m.userData.tick = t => { const ph = (t % 8) / 8; const f = ph < 0.55 ? 1 : (ph < 0.7 ? 1 - (ph - 0.55) / 0.15 : (ph < 0.85 ? 0 : (ph - 0.85) / 0.15)); const e = f * f * (3 - 2 * f); L.a = T.OPEN * e; L.piv.rotation.x = L.a; };
+    return m;
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2000); else window.addEventListener('load', () => setTimeout(kick, 2000));
+})();
+</script>
 
 <!-- ارتقای رابط کاربری پنل ساخت‌وساز قلمرو خودی -->
 <script id="territory-build-ui-plus">
@@ -43858,7 +43936,8 @@ const PV_MAKE = {
   arty_basic_skin: () => buildArtilleryMod3D(new THREE.Group(), _pvAnim(), '#dc2626', false),
   arty_adv_skin: () => buildArtilleryMod3D(new THREE.Group(), _pvAnim(), '#f59e0b', true),
   su57: () => window.SU57.make(true),
-  tu160: () => window.TU160.make(true)
+  tu160: () => window.TU160.make(true),
+  thaad: () => window.THAAD3D.makePreview()
 };
 function pvInit() {
   if (PV.r || PV.bad) return !PV.bad;
@@ -43894,7 +43973,8 @@ function pvItem(id) {
 }
 function pvDraw(cv, id, t) {
   if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;
-  if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
+  if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;
+  if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   const it = pvItem(id), r = PV.r, cam = PV.cam;
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
   if (PV.W !== w || PV.H !== h) { r.setSize(w, h, false); PV.W = w; PV.H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -43903,6 +43983,7 @@ function pvDraw(cv, id, t) {
   const ud = it.model.userData || {};
   it.holder.rotation.y = t * 0.55 + 0.7;
   if (it.fly) { it.holder.position.y = Math.sin(t * 1.6) * 0.8; it.holder.rotation.z = Math.sin(t * 0.9) * 0.08; if (ud.flame) { const s = 0.85 + 0.25 * Math.sin(t * 38) + 0.1 * Math.sin(t * 61); ud.flame.scale.set(1, 1, s); } }
+  if (ud.tick) ud.tick(t);
   if (ud.radar) ud.radar.rotation.y = t * 1.4;
   if (ud.turret) ud.turret.rotation.y = Math.sin(t * 0.8) * 0.3;
   if (ud.glow) for (const gm of ud.glow) gm.mat.opacity = 0.55 + 0.4 * Math.sin(t * 3.2 + gm.ph);
@@ -44045,6 +44126,11 @@ const SHOP_ITEMS = {
     stats: () => shopStat('💥 قدرت', 267, 300, '') + shopStat('🏭 قدرت علیه تأسیسات', 195, 300, '') + shopStat('🎯 برد پرواز', 93, 100, '', '۹۳ خانه') + shopStat('👻 رادارگریزی', 50, 100, '', '۵۰٪ — رادارگریز'),
     req: ['🇷🇺 فقط روسیه', '🎖️ فرودگاه سطح ۳', '💰 ۹۰۰ پول', '⚡ ۹۰ انرژی', '⛽ ۹۰ سوخت جت / پرواز', '✈️ حداکثر ۴ فروند'],
     where: 'از فرودگاه سطح ۳ (فقط روسیه) بسازید' },
+  thaad: { price: 3500, live: true, art: () => '<img alt="THAAD" src="data:image/webp;base64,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">', name: '🛰️ سامانهٔ پدافندی THAAD', tag: '🇺🇸 ویژهٔ آمریکا',
+    desc: 'سامانهٔ پدافند دوربرد آمریکایی با لانچر ۸ لوله‌ای روی کامیون ۸×۸. حملات هوایی و موشکی را در شعاع ۱۳ خانه رهگیری می‌کند و ۷۰٪ رهگیری رادارگریزها را دارد. پیش از حرکت لوله‌های لانچر بسته می‌شوند و پس از توقف دوباره باز و آمادهٔ شلیک می‌شوند. فقط برای آمریکا.',
+    stats: () => shopStat('❤️ سلامتی', 230, 300, '') + shopStat('⚔️ حمله', 75, 120, '') + shopStat('🛡️ دفاع', 73, 100, '') + shopStat('📡 پوشش', 13, 14, '', '۱۳ خانه') + shopStat('👣 حرکت', 8, 12, '', '۸ خانه') + shopStat('🎯 برد شلیک', 60, 80, '', '۶۰ خانه') + shopStat('👻 رهگیری رادارگریز', 70, 100, '', '۷۰٪'),
+    req: ['🇺🇸 فقط آمریکا', '🎖️ پایگاه نظامی سطح ۳', '💰 ۹٬۰۰۰ پول', '⚙️ ۹۰۰ چرخ‌دنده', '⛽ ۶۰ گازوئیل (ساخت)', '⛽ هر حرکت: ۶۰ گازوئیل'],
+    where: 'از پایگاه نظامی سطح ۳ (فقط آمریکا) بسازید' },
   sub_nuke: { price: 3200, art: () => SUB_SVG, name: '🔱 زیردریایی هسته‌ای', tag: '🌊 جدید',
     desc: 'پرتاب‌گر پنهان کلاهک‌های هسته‌ای. با کلیک روی آن، کلاهک‌های موجود برای شلیک نمایش داده می‌شود و برد شلیک همان برد کلاهک است. سوخت از ذخیرهٔ اورانیوم.',
     stats: () => shopStat('❤️ سلامتی', 280, 300, '') + shopStat('👣 حرکت', 12, 14, '', '۱۲ خانه') + shopStat('🎯 اژدر', 8, 12, '', '۸ خانه') + shopStat('☢️ مصرف حرکت', 3, 4, '', '۳ اورانیوم'),
@@ -44064,7 +44150,7 @@ function renderShopModal() {
   const body = m.querySelector('.ps-body');
   let h = '<div class="ps-tabs"><button data-t="units" class="' + (shopTab === 'units' ? 'on' : '') + '">☢️ یگان‌های ویژه</button><button data-t="models" class="' + (shopTab === 'models' ? 'on' : '') + '">🎨 مدل‌های سه‌بعدی</button><button data-t="bundles" class="' + (shopTab === 'bundles' ? 'on' : '') + '">🎁 بسته‌های ویژه</button><button data-t="packs" class="' + (shopTab === 'packs' ? 'on' : '') + '">📦 بسته‌های شروع</button></div>';
   if (shopTab === 'units') {
-    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') +
+    h += unitCard('tank_nuke') + unitCard('sub_nuke') + unitCard('aa_nuke') + unitCard('bomber_b2') + unitCard('s400') + unitCard('su57') + unitCard('tu160') + unitCard('thaad') +
       '<div class="ps-soon">✨ یگان‌ها و سلاح‌های ویژهٔ بیشتر به‌زودی…</div>';
   } else if (shopTab === 'models') {
     h += modelCard('fighter_skin') + modelCard('tank_skin') + modelCard('aa_short_skin') + modelCard('aa_long_skin') + modelCard('inf_basic_skin') + modelCard('inf_adv_skin') + modelCard('arty_basic_skin') + modelCard('arty_adv_skin') + '<div class="ps-soon">🎨 مدل‌های سه‌بعدی بیشتر به‌زودی…</div>';
