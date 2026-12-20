@@ -43792,6 +43792,20 @@ const st2 = document.createElement('style'); st2.id = 'pgShopV2'; st2.textConten
 .ps-body.anim .ps-card,.ps-body.anim .ps-hero,.ps-body.anim .ps-flt{animation:psUp .6s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--i,0)*70ms)}
 @keyframes psUp{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.ps-card::before,.ps-hero::before,#pgShopM::before,.ps-buy::after{animation:none}}
+/* perf: no flicker on phones */
+#pgShopM::before{display:none!important}
+#pgShopM *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#pgShopM::before,.ps-hero::before,.ps-art::after,.ps-buy::after{animation:none!important}
+.ps-card::before,.ps-card.legend::before,.ps-card.own::before{display:none!important}
+.ps-hero::before{display:none!important}
+.ps-card{border:1px solid rgba(var(--ar),.55);box-shadow:0 0 22px rgba(var(--ar),.18)}
+.ps-card.legend{border-color:rgba(255,215,90,.7);box-shadow:0 0 26px rgba(255,215,90,.22)}
+.ps-card.own{border-color:rgba(251,191,36,.7)}
+.ps-art::after{display:none!important}
+.ps-buy{animation:none!important;background:linear-gradient(90deg,#7cff4d,#d9ff9a)!important}
+.ps-body.anim .ps-card,.ps-body.anim .ps-hero,.ps-body.anim .ps-flt{animation:none!important}
+.ps-tabs,.ps-top{background:#0a101e!important}
+.ps-card{contain:layout paint;transform:translateZ(0)}
 `; document.head.appendChild(st2);
 
 function animNum(el, to, ms) {
@@ -44211,7 +44225,7 @@ function pvDraw(cv, id, t) {
   if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;
   if (id === 'j36' && !(window.J36GLB && window.J36GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   const it = pvItem(id), r = PV.r, cam = PV.cam;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.25), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
   if (PV.W !== w || PV.H !== h) { r.setSize(w, h, false); PV.W = w; PV.H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); }
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   for (const k in PV.items) PV.items[k].pivot.visible = (k === id);
@@ -44230,6 +44244,7 @@ function pvDraw(cv, id, t) {
 }
 function pvLoop(now) {
   PV.raf = 0;
+  if (PV.last && now - PV.last < 33) { PV.raf = requestAnimationFrame(pvLoop); return; } PV.last = now;
   const m = document.getElementById('pgShopM'); if (!m || m.classList.contains('hidden')) return;
   const cvs = m.querySelectorAll('canvas.ps-3d'); if (!cvs.length || !pvInit()) return;
   const vh = window.innerHeight || 800;
