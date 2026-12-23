@@ -6,8 +6,9 @@ export const CFG = {
   ALLIANCE_COST: 1000,
   REWARD: { duel: 100, team: 300 },
   PICK_SECONDS: 60, TURN_SECONDS: 180, GAME_SECONDS: 1800,
-  RULES_SECONDS: 12, BUILD_MAX_SECONDS: 60,
+  RULES_SECONDS: 25, BUILD_MAX_SECONDS: 60,
   ONLINE_WINDOW_MS: 75_000,
+  PROTO: 2, // کلاینت‌های قدیمی‌تر وارد صف و اتاق بازی نمی‌شوند
   MAX_ALLIANCE_MEMBERS: 30,
 };
 

@@ -375,6 +375,8 @@ export async function route(req, env, url, ctx) {
     if (targets.length) await db.batch(targets.map(x => db.prepare('INSERT OR REPLACE INTO lobby_invites(lobby_id,to_id,from_id,created_at) VALUES(?,?,?,?)').bind(lid, x, me.id, t)));
     return J({ invited: targets.length });
   }
+  // نسخهٔ قدیمی برنامه با قوانین نوبت تیمی سازگار نیست
+  if ((p === '/api/mm/ws' || /^\/api\/(lobby|match)\/[\w-]+\/ws$/.test(p)) && !(Number(url.searchParams.get('v')) >= CFG.PROTO)) throw new ApiError(426, 'update_required', 'برای بازی آنلاین، برنامه را به‌روزرسانی کنید');
   if (p.startsWith('/api/lobby/') && (mt = p.match(/^\/api\/lobby\/([\w-]{6,20})\/ws$/))) {
     if (req.headers.get('upgrade') !== 'websocket') throw new ApiError(426, 'upgrade_required');
     const lid = mt[1];
