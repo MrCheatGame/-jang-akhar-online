@@ -8627,6 +8627,13 @@ const AIR_STRIKE_TYPES = {
     desc: 'رادارگریز و غیرقابل رهگیری؛ برد ۸۰ خانه (فقط آمریکا، حداکثر ۳ فروند). از فرودگاه سطح ۳ یا ناو هواپیمابر. هر پرواز ۸۰ سوخت جت'
   }
 };
+// 🇷🇺 SU-57 فلون: فقط روسیه، فقط با خرید از فروشگاه؛ برد و قدرت و رادارگریزی هم‌سطح F-35
+AIR_STRIKE_TYPES.su57 = {
+  id: 'su57', name: 'جنگنده رادارگریز SU-57 فلون', icon: '🛩️', weaponType: 'fighter', tier: 3, reqCityLvl: 2,
+  special: 'shop', onlyCountry: 'RUS', stealth: 0.5,
+  cost: { money: 430, energy: 48 }, range: 15, dmg: 92, facDmg: 50,
+  desc: 'جنگندهٔ نسل پنجم روسیه: رادارگریز، برد ۱۵ و قدرت هم‌سطح F-35؛ فقط روسیه · با خرید از فروشگاه باز می‌شود · تولید در فرودگاه یا اعزام از ناو هواپیمابر'
+};
 function baseOwnedCount(owner, id) {
   let n = 0;
   if (!gameState || !gameState.facilities) return 0;
@@ -8705,7 +8712,7 @@ function baseProdCapEff(fac) {
 function srcWeaponCheck(src, sDef) {
   if (!src || !sDef) return { ok: false, reason: 'مبدأ یا سلاح نامعتبر' };
   const need = strikeNeedsBase(sDef);
-  if (need && !(src.kind === 'ship' && (sDef.id === 'bomber_b2' || sDef.id === 'f35') && src.ship && src.ship.kind === 'carrier') && !(src.kind === 'ship' && sDef.isWarhead && src.ship && src.ship.kind === 'sub') && (src.kind !== 'fac' || src.facType !== need)) {
+  if (need && !(src.kind === 'ship' && (sDef.id === 'bomber_b2' || sDef.id === 'f35' || sDef.id === 'su57') && src.ship && src.ship.kind === 'carrier') && !(src.kind === 'ship' && sDef.isWarhead && src.ship && src.ship.kind === 'sub') && (src.kind !== 'fac' || src.facType !== need)) {
     return { ok: false, reason: need === 'airport' ? 'جنگنده و بمب‌افکن فقط از «فرودگاه» پرواز می‌کنند' : (need === 'dronebase' ? 'پهپاد فقط از «پایگاه پهپادی» شلیک می‌شود' : 'موشک فقط از «پایگاه موشکی» شلیک می‌شود') };
   }
   return { ok: true };
@@ -9175,7 +9182,7 @@ function aiRemapWeapon(src, sDef) {
   const A = AIR_STRIKE_TYPES, L = src.level;
   const need = strikeNeedsBase(sDef);
   const pool = (types) => {
-    const el = Object.values(A).filter(d => types.includes(d.weaponType) && d.reqCityLvl <= L);
+    const el = Object.values(A).filter(d => types.includes(d.weaponType) && d.reqCityLvl <= L && d.special !== 'shop');
     return el.length ? el[Math.floor(Math.random() * el.length)] : null;
   };
   if (src.kind === 'city') return null;
@@ -11933,7 +11940,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   const kind = /^missile/.test(sDef.id) ? 'missile' : (/^drone/.test(sDef.id) ? 'drone' : 'jet');
   const dist = hexDistance(sourceCity, targetHex);
   const dur = kind === 'missile' ? Math.min(330, 140 + dist * 8) : kind === 'drone' ? Math.min(340, 160 + dist * 10) : Math.min(300, 130 + dist * 7);
-  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id), b2: sDef.id === 'bomber_b2', f35: sDef.id === 'f35', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: /^bomber/.test(sDef.id) ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
+  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id), b2: sDef.id === 'bomber_b2', f35: sDef.id === 'f35', su57: sDef.id === 'su57', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: /^bomber/.test(sDef.id) ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
 }
 
 
@@ -18953,7 +18960,9 @@ function createProjectile3D(a) {
       jb.add(GEO.sph, '#38bdf8', 0, 1.5, 4.5, 1.6, 1.0, 2.6);
       for (const ex of [-2.2, 2.2]) jb.add(GEO.cyl8, '#1e293b', ex, 0.1, -7.8, 1.2, 2.8, 1.2, 0, Math.PI / 2);
       for (const tx of [-2.6, 2.6]) jb.add(GEO.gable, '#334155', tx, 1.2, -7.2, 2.4, 3.8, 0.6, Math.PI / 2);
-    } else if (a.f35 && typeof window.buildF35Model3D === 'function') {
+    } else if (a.su57 && window.SU57_TPL && typeof window.buildSU57Model3D === 'function') {
+      window.buildSU57Model3D(g, jb);
+    } else if ((a.f35 || a.su57) && typeof window.buildF35Model3D === 'function') {
       window.buildF35Model3D(g, jb);
     } else if (typeof window.pgSkin === 'function' && window.pgSkin('fighter_skin')) {
       buildFighterSkin3D(g, jb);
@@ -20845,6 +20854,11 @@ function selectShipById(shipId) {
 
 function b2CarrierBtnHtml(ship) {
   try {
+    if (ship.owner === 'RUS') {   // 🇷🇺 اعزام SU-57 از روی ناو (فقط اگر از فروشگاه خریده شده باشد)
+      if (ship.owner !== gameState.playerCountry || !(typeof pgOwns === 'function' && pgOwns('su57'))) return '';
+      const src = getStrikeSrc('cv:' + ship.id), n = src && src.fac ? baseStockOf(src.fac, 'su57') : 0;
+      return `<div style="margin-top:8px;"><button class="btn btn-danger" style="width:100%;padding:7px;" ${n < 1 ? 'disabled' : ''} onclick="initiateAirStrike('cv:${ship.id}','su57')">🛩️ اعزام SU-57 از روی ناو (موجودی: ${n}) — برد ${AIR_STRIKE_TYPES.su57.range}</button></div>`;
+    }
     if (ship.owner !== 'USA' || ship.owner !== gameState.playerCountry || !(typeof pgOwns === 'function' && pgOwns('bomber_b2'))) return '';
     const src = getStrikeSrc('cv:' + ship.id); const n = src && src.fac ? baseStockOf(src.fac, 'bomber_b2') : 0;
     return `<div style="margin-top:8px;"><button class="btn btn-danger" style="width:100%;padding:7px;" ${n < 1 ? 'disabled' : ''} onclick="initiateAirStrike('cv:${ship.id}','bomber_b2')">🦇 اعزام بمب‌افکن B-2 از روی ناو (موجودی: ${n}) — برد ۸۰</button></div>`;
@@ -21779,6 +21793,38 @@ function b64ToArrayBuffer(b64) {
   return bytes.buffer;
 }
 
+// ---------------------------------------------------------------------------
+//  🛩️ مدل سه‌بعدی SU-57 (فایل جدا: models/su57.glb با رنگ رأس؛ اگر fetch شکست خورد models/su57-data.js)
+// ---------------------------------------------------------------------------
+window.SU57_TPL = null;
+const SU57_PRE = fetch('models/su57.glb?v=4403cab6').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(() => null);
+function su57Buffer() {
+  return SU57_PRE.then(buf => buf || new Promise((ok, no) => {
+    if (window.SU57_B64) return ok(b64ToArrayBuffer(window.SU57_B64));
+    const sc = document.createElement('script'); sc.src = 'models/su57-data.js?v=4403cab6';
+    sc.onload = () => window.SU57_B64 ? ok(b64ToArrayBuffer(window.SU57_B64)) : no(new Error('su57-data')); sc.onerror = () => no(new Error('su57-data.js')); document.head.appendChild(sc);
+  }));
+}
+function loadSU57(loader) {
+  if (window.SU57_TPL || window._su57Loading) return; window._su57Loading = true;
+  su57Buffer().then(buf => loader.parse(buf, '', gltf => {
+    try {
+      let geo = null; gltf.scene.traverse(o => { if (o.isMesh && !geo) geo = o.geometry; });
+      if (!geo) throw new Error('no mesh');
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.18, roughness: 0.55, emissive: new THREE.Color(0x15191f), side: THREE.DoubleSide });
+      mat.userData._shared = true;
+      const m = new THREE.Mesh(geo, mat); m.scale.setScalar(15.8); m.position.set(0, -2.3, 2.5); m.castShadow = true;   // طول ≈ ۱۹ و بال ≈ ۱۳ (هم‌اندازهٔ F-35 بازی)
+      const wrap = new THREE.Group(); wrap.add(m);
+      try { if (typeof _sharedGeoSet !== 'undefined') { if (!_sharedGeoSet) _sharedGeoSet = new Set(); _sharedGeoSet.add(geo); } } catch (e) {}
+      window.SU57_TPL = wrap;
+    } catch (e) { console.error('[su57] prep', e); }
+  }, err => console.error('[su57] parse', err))).catch(err => console.error('[su57] load', err));
+}
+window.buildSU57Model3D = function (g, jb) {
+  jb.add(GEO.box, '#000000', 0, -300, 0, 0.01, 0.01, 0.01);   // جلوگیری از هندسهٔ خالی در jb.mesh()
+  g.add(window.SU57_TPL.clone());   // هندسه و متریال با قالب مشترک است
+};
+
 function initModel3D() {
   if (MODEL3D._started || !window.THREE || !THREE.GLTFLoader) return;
   MODEL3D._started = true;
@@ -21798,6 +21844,7 @@ function initModel3D() {
     loader.setDRACOLoader(draco);
   }
   if (window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
+  try { loadSU57(loader); } catch (e) { console.error('[su57]', e); }
   const entries = Object.keys(MODEL3D_DATA);
   let pending = entries.length;
   const step = () => { pending--; if (pending <= 0) { MODEL3D.ready = true; try { showToast('🧊 مدل‌های سه‌بعدی بارگذاری شدند'); } catch (e) {} } };
@@ -23814,7 +23861,7 @@ function getStrikeSrc(srcId) {
     const sh = gameState.ships ? gameState.ships[idStr.slice(3)] : null;
     if (!sh || sh.sinking || sh.kind !== 'carrier') return null;
     let fac = null;
-    for (const f of Object.values(gameState.facilities || {})) { if (f.owner === sh.owner && f.type === 'airport') { if (!fac) fac = f; if (baseStockOf(f, 'bomber_b2') > 0 || baseStockOf(f, 'f35') > 0) { fac = f; break; } } }
+    for (const f of Object.values(gameState.facilities || {})) { if (f.owner === sh.owner && f.type === 'airport') { if (!fac) fac = f; if (baseStockOf(f, 'bomber_b2') > 0 || baseStockOf(f, 'f35') > 0 || baseStockOf(f, 'su57') > 0) { fac = f; break; } } }
     return { kind: 'ship', id: idStr, owner: sh.owner, level: 3, q: sh.q, r: sh.r, ship: sh, fac, facType: 'airport', name: '🛳️ ناو هواپیمابر' };
   }
   const c = gameState.cities ? gameState.cities[idStr] : null;
@@ -26921,6 +26968,7 @@ const FUEL_UNIT_COST = {
   bomber_adv: { type: 'jet', amount: 40 },
   bomber_ultra: { type: 'jet', amount: 50 },
   bomber_b2: { type: 'jet', amount: 80 },
+  su57: { type: 'jet', amount: 55 },
   destroyer: { type: 'marine', amount: 20 },
   carrier: { type: 'marine', amount: 40 }
 };

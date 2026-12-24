@@ -37,6 +37,7 @@ export const UNITS = {
   sub_nuke:  { id: 'sub_nuke', name: 'زیردریایی هسته‌ای', icon: '🔱', price: 4200, only: null, desc: 'زیردریایی راهبردی با موشک هسته‌ای' },
   s400:      { id: 's400', name: 'پدافند S-400 تریومف', icon: '🎯', price: 4000, only: 'RUS', desc: 'رهگیری ۹۲٪ حملات هوایی و موشکی تا شعاع ۱۲ خانه' },
   bomber_b2: { id: 'bomber_b2', name: 'بمب‌افکن رادارگریز B-2', icon: '🦇', price: 4500, only: 'USA', desc: 'غیرقابل رهگیری؛ برد ۸۰ خانه (حداکثر ۳ فروند)' },
+  su57:      { id: 'su57', name: 'جنگنده رادارگریز SU-57', icon: '🛩️', price: 1500, only: 'RUS', desc: 'جنگندهٔ نسل پنجم روسیه؛ رادارگریز، برد و قدرت هم‌سطح F-35؛ از فرودگاه یا ناو هواپیمابر' },
 };
 
 export const ability = c => [
