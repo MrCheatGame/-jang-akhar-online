@@ -142,7 +142,7 @@ export async function route(req, env, url, ctx) {
   if (m === 'GET' && (mt = p.match(/^\/api\/shop\/country\/([A-Z]{3})$/))) {
     const { COUNTRY_MAP, UNITS } = await cat();
     const c = COUNTRY_MAP[mt[1]]; if (!c) throw new ApiError(404, 'not_found');
-    return J({ country: c, abilities: ability(c), units: Object.values(UNITS).filter(u => u.only === c.id), general_units: Object.values(UNITS).filter(u => !u.only) });
+    return J({ country: c, abilities: ability(c), units: Object.values(UNITS).filter(u => u.only === c.id || u.countries?.includes(c.id)), general_units: Object.values(UNITS).filter(u => !u.only && !u.countries) });
   }
   if (m === 'POST' && p === '/api/shop/purchase') {
     const b = await body(req);
@@ -164,6 +164,7 @@ export async function route(req, env, url, ctx) {
       const u = UNITS[uid]; if (!u) throw new ApiError(400, 'bad_unit');
       if (owned.has(itemKey('unit', uid))) throw new ApiError(409, 'already_owned', `${u.name} را قبلاً خریده‌اید`);
       if (u.only) { const hasC = owned.has(itemKey('country', u.only)) || (ctry && ctry.id === u.only) || COUNTRY_MAP[u.only]?.free; if (!hasC) throw new ApiError(400, 'need_country', `برای ${u.name} ابتدا باید کشور ${COUNTRY_MAP[u.only].name} را داشته باشید`); }
+      if (u.countries && !u.countries.some(k => owned.has(itemKey('country', k)) || (ctry && ctry.id === k) || COUNTRY_MAP[k]?.free)) throw new ApiError(400, 'need_country', `برای ${u.name} ابتدا باید ${u.countries.map(k => COUNTRY_MAP[k]?.name || k).join(' یا ')} را داشته باشید`);
       items.push(itemKey('unit', uid)); total += u.price; lines.push(u.name);
     }
     await purchase(db, me.id, total, 'خرید: ' + lines.join('، '), `buy:${me.id}:${idem}`, items, { items, total });
