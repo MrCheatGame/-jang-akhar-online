@@ -9030,7 +9030,7 @@ function renderBaseWeaponPanel(hex, fac, titleEl, bodyEl, panel) {
       <button class="tab-btn ${baseTab === 'air' ? 'active' : ''}" onclick="switchBottomTab('air')">🎯 حمله (${tot})</button>
       <button class="tab-btn ${baseTab === 'upgrade' ? 'active' : ''}" onclick="switchBottomTab('upgrade')">⬆️ ارتقا و تعمیر</button>
     </div>`;
-  const rangeTxt = (s) => { try { return RSCH.air(s, fac.owner).range; } catch (e) { return s.range; } };
+  const rangeTxt = (s) => { let r = s.range; try { r = RSCH.air(s, fac.owner).range; } catch (e) { } return r >= 9999 ? 'کل کرهٔ زمین 🌍' : r; };
   const bonusPct = Math.round((L - 1) * 10);
   if (baseTab === 'build') {
     html += `<div style="font-size:11px;color:#94a3b8;margin-bottom:6px;line-height:1.8;">⏳ ساخت <b>زمان‌بر</b> است و سفارش‌ها در «خط تولید» می‌مانند (هر سطح یک خط). هزینه هنگام سفارش پرداخت می‌شود؛ سوخت هنگام شلیک مصرف می‌شود. هر سفارش حداکثر ${batchMax} عدد.</div>`;
@@ -11584,7 +11584,7 @@ function renderAirTargetBanner() {
     return;
   }
   banner.style.display = 'flex';
-  txtEl.textContent = `🎯 ${sDef.icon} ${sDef.name} از ${city.name} (برد ${sDef.range}) — هدف روی نقشه را لمس کنید`;
+  txtEl.textContent = `🎯 ${sDef.icon} ${sDef.name} از ${city.name} (برد ${sDef.range >= 9999 ? 'کل کرهٔ زمین' : sDef.range}) — هدف روی نقشه را لمس کنید`;
 
   if (!pendingAirTarget) {
     qtyBar.style.display = 'none';
@@ -11953,7 +11953,7 @@ function executeAirStrikeOnHex(targetHex) {
 function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   if (sourceCity && sourceCity.fac && isSpecialBaseType(sourceCity.fac.type) && sDef && !sDef.isWarhead) {
     const _b = 1 + 0.1 * (Math.max(1, Math.min(3, sourceCity.fac.level || 1)) - 1);   // هر سطح ساختمان +۱۰٪ قدرت
-    if (_b > 1) sDef = Object.assign({}, sDef, { dmg: Math.round(sDef.dmg * _b), facDmg: Math.round((sDef.facDmg || 0) * _b) });
+    if (_b > 1 && sDef.id !== 'pakda') sDef = Object.assign({}, sDef, { dmg: Math.round(sDef.dmg * _b), facDmg: Math.round((sDef.facDmg || 0) * _b) });
   }
   const fromPos = hexToPixel(sourceCity.q, sourceCity.r);
   const toPos = hexToPixel(targetHex.q, targetHex.r);
@@ -19051,6 +19051,8 @@ function createProjectile3D(a) {
       window.B2GLB.build(g);
     } else if (isBomber && a.b2) {
       buildB2Model3D(g, jb);
+    } else if (a.pakda && window.PAKDA && window.PAKDA.tpl) {
+      window.PAKDA.build(g);
     } else if (isBomber && a.tu160 && window.TU160 && window.TU160.tpl && typeof window.buildTU160Model3D === 'function') {
       window.buildTU160Model3D(g, jb);
     } else if (isBomber && a.h20 && window.H20GLB && window.H20GLB.tpl && typeof window.buildH20Model3D === 'function') {
@@ -19285,6 +19287,7 @@ function update3DAnimations(dt) {
       if (a.type === 'strike' && !a.flak) {
         if (a.kind === 'drone') a.weaponAudioId = GameAudio.startShahedDroneLoop();
         else if (a.kind === 'missile') a.weaponAudioId = GameAudio.startMissileLoop(!!a.nukeLaunch);
+        else if (a.pakda) a.pdSnd = window.PAKDA.engineSound();
         else if (a.kind === 'jet') a.weaponAudioId = GameAudio.startJetLoop(!!a.isBomberStrike);
         // اژیر قدیمی (سینتی‌سایزر) حذف شد
       }
@@ -19331,9 +19334,10 @@ function update3DAnimations(dt) {
     }
 
     // 🇨🇳 H-20: مسیر و انیمیشن مخصوص (روشن شدن موتور، برخاستن، جمع شدن چرخ، دریچهٔ بمب)
-    const b2S = a.mesh.userData.b2m, jetS = a.mesh.userData.j36 || b2S, h20S = a.mesh.userData.h20 || jetS;   // jetS: انیمیشن J-36 و B-2
+    const b2S = a.mesh.userData.b2m, jetS = a.mesh.userData.j36 || b2S, pdS = a.mesh.userData.pakda, h20S = pdS || a.mesh.userData.h20 || jetS;   // jetS: انیمیشن J-36 و B-2
     if (h20S) {
-      t = (b2S ? window.B2GLB : jetS ? window.J36GLB : window.H20GLB).flight(a, _p0, _p1);
+      t = (pdS ? window.PAKDA : b2S ? window.B2GLB : jetS ? window.J36GLB : window.H20GLB).flight(a, _p0, _p1);
+      if (pdS && !a.pdBoom && t > 0.3) { a.pdBoom = true; window.PAKDA.sonic(); }
       if (heavyFx && h20S.thr > 0.35 && t < 0.2 && Math.random() < 0.55 * (window._fr || 1)) {   // گردوغبار پشت موتورها روی باند
         const dx = a.tx - a.fx, dz = a.ty - a.fy, L = Math.hypot(dx, dz) || 1, side = Math.random() < 0.5 ? -3 : 3;
         const x = _p0.x - dx / L * 16 - dz / L * side, z = _p0.z - dz / L * 16 + dx / L * side;
@@ -19348,7 +19352,7 @@ function update3DAnimations(dt) {
     const ud0 = a.mesh.userData;
     if (ud0.flame) { const fs = 0.75 + Math.random() * 0.6; ud0.flame.scale.set(fs, fs, fs * 1.25); }
     if (ud0.rotor) ud0.rotor.rotation.y += 0.9 * dt;
-    if (kind === 'jet') a.mesh.rotateZ(jetS ? jetS.roll : Math.sin(a.p * 0.06) * (h20S ? (t > 0.3 ? 0.08 : 0) : 0.35));
+    if (kind === 'jet') a.mesh.rotateZ(pdS ? pdS.roll : jetS ? jetS.roll : Math.sin(a.p * 0.06) * (h20S ? (t > 0.3 ? 0.08 : 0) : 0.35));
 
     // Smoke trail for missiles & jets (skip when heavyFx is off for Android battery/GPU efficiency)
     if (!a.inf && heavyFx && !h20S && Math.random() < Math.min(1, 0.65 * (window._fr || 1)) * (animations.length > 260 ? 260 / animations.length : 1)) {
@@ -19385,7 +19389,9 @@ function update3DAnimations(dt) {
       }
       const carriedSirenId = a.sirenAudioId;
       a.sirenAudioId = null;
-      if (a.plane === 'bomber') {
+      if (a.mesh.userData.pakda) {
+        window.PAKDA.drop(a, cb);
+      } else if (a.plane === 'bomber') {
         animations.push({ type: 'strike', kind: 'bomb', sirenAudioId: carriedSirenId, fx: a.tx, fy: a.ty, tx: a.tx, ty: a.ty, p: 0, dur: 24, arc: 0, big: true, onImpact: cb });
       } else {
         for (let k = 0; k < 2; k++) {
@@ -19412,6 +19418,7 @@ function update3DAnimations(dt) {
         GameAudio.stopTrack(a.sirenAudioId);
         a.sirenAudioId = null;
       }
+      if (a.pdSnd) { a.pdSnd.stop(); a.pdSnd = null; }
       if (kind === 'jet') {
         animations.splice(i, 1);
         continue;
@@ -39083,7 +39090,7 @@ try{
   const RDC_CAP = [0, 2, 3, 4], RDC_FREE = [0, 1, 2, 3], RDC_COST_CUT = [0, 0.05, 0.10, 0.15];
   const RUS_ARMOR_DEF = [0.08, 0.16, 0.26, 0.38], RUS_ARMOR_HP = [0.05, 0.10, 0.16, 0.24], RUS_ARTY_ATK = [0.08, 0.16, 0.26, 0.38];
   const RUS_LAND_DEF = [0.05, 0.10, 0.17, 0.25], RUS_IND_CUT = [0.05, 0.10, 0.15, 0.20];
-  const RUS_TECH_ORDER = ['rus_armor', 'rus_arty', 'rus_land', 'rus_ind'];
+  const RUS_TECH_ORDER = ['rus_armor', 'rus_arty', 'rus_land', 'rus_ind', 'rus_air'];
   const NAT_COST = 0.90, NAT_CITY = 0.15, NAT_MOVE = 0.75, AIR_PENALTY = 1.3, NAVAL_SLOW = 1.5, EARLY_TURNS = 30, EARLY_INCOME = 0.90;
   const fa = n => Math.round(Number(n) || 0).toLocaleString('fa-IR');
   const isRusTech = b => RUS_TECH_ORDER.indexOf(b) >= 0;
@@ -41582,6 +41589,505 @@ try{
   };
   const kick = () => { try { T.load(); } catch (e) { } };
   if (document.readyState === 'complete') setTimeout(kick, 3500); else window.addEventListener('load', () => setTimeout(kick, 3500));
+})();
+</script>
+<script id="pakda-mod">
+// ============================================================================
+//  🇷🇺 PAK DA «پوسلانیک» — بمب‌افکن نسل جدید روسیه (فروشگاه + تحقیق «پرنده‌های نسل جدید»)
+//  قدرت ۶۰۰ (۴ بمب × ۱۵۰) · علیه تأسیسات ۳۲۵ · برد: کل کرهٔ زمین · فرودگاه سطح ۳ · فقط ۱ فروند · بعد از هر پرواز ۳ نوبت استراحت
+// ============================================================================
+(function () {
+  'use strict';
+  const RUS = 'RUS', ID = 'pakda', EARTH = 9999, REST = 3;
+  const PAKDA = {
+    id: ID, name: 'بمب‌افکن نسل جدید PAK DA', icon: '🦅', weaponType: 'bomber', tier: 3, reqCityLvl: 3,
+    special: 'shop', onlyCountry: RUS, maxOwned: 1, stealth: 0.85, advAaBlock: 0.4, maxHp: 260,
+    cost: { money: 2500, energy: 150 }, range: EARTH, dmg: 600, facDmg: 325,
+    desc: 'بال‌پرندهٔ فوق‌پیشرفتهٔ روسیه: ۴ بمب ۱۵۰تایی (قدرت ۶۰۰)، علیه تأسیسات ۳۲۵، برد کل کرهٔ زمین · فقط ۱ فروند · بعد از هر حمله ۳ نوبت قفل می‌شود · نیازمند فروشگاه (🛒) و تحقیق «پرنده‌های نسل جدید پیشرفته»'
+  };
+  // غیرقابل‌شمارش: هوش مصنوعی، حملهٔ مشترک و دایرهٔ برد روی نقشه آن را خودکار برنمی‌دارند
+  Object.defineProperty(AIR_STRIKE_TYPES, ID, { value: PAKDA, enumerable: false, writable: true, configurable: true });
+  FUEL_UNIT_COST[ID] = { type: 'jet', amount: 90 };
+  const fa = n => Math.round(Number(n) || 0).toLocaleString('fa-IR');
+
+  // ---------------- تحقیق: شاخهٔ rus_air
+  const COST = [[3200, 350], [5000, 600], [7500, 900], [11000, 1300]];
+  RLAB_TREE.rus_air = {
+    icon: '🦅', name: 'پرنده‌های نسل جدید پیشرفته', color: '#c084fc', russian: true,
+    tiers: [
+      ['موتورهای نسل جدید «ایزدلیه»', 'قدرت پرنده‌های مخصوص روسیه (Su-57 و Tu-160) ۵٪ بیشتر می‌شود'],
+      ['سوخت ترکیبی کم‌مصرف', 'مصرف سوخت پرنده‌های مخصوص روسیه ۲۰٪ کمتر می‌شود'],
+      ['مخازن هم‌شکل و آیرودینامیک نو', 'برد پرنده‌های مخصوص روسیه ۱۰٪ بیشتر می‌شود'],
+      ['پروژهٔ PAK DA', 'بمب‌افکن فوق‌پیشرفتهٔ PAK DA آزاد می‌شود و اجازهٔ ساخت می‌دهد']
+    ].map((a, i) => ({ t: a[0], fx: a[1], cost: { money: COST[i][0], energy: COST[i][1] } }))
+  };
+  const lvl = owner => (owner === RUS ? RSCH.lvl(RUS, 'rus_air') : 0);
+  const BIRDS = { su57: 1, tu160: 1 };
+
+  const _air = RSCH.air.bind(RSCH), cache = {};
+  RSCH.air = function (def, owner) {
+    if (def && def.id === ID) return PAKDA;                    // قدرت و برد PAK DA ثابت است
+    const d = _air(def, owner);
+    if (!d || !BIRDS[d.id] || d._paFx) return d;
+    const l = lvl(owner); if (!l) return d;
+    const key = [d.id, l, d.dmg, d.range, d.cost && d.cost.money].join('|');
+    if (!cache[key]) {
+      const x = Object.assign({}, d, { _paFx: 1, _rs: 1 });
+      x.dmg = Math.round(d.dmg * 1.05); x.facDmg = Math.round((d.facDmg || 0) * 1.05);
+      if (l >= 3) x.range = Math.round(d.range * 1.10);
+      cache[key] = x;
+    }
+    return cache[key];
+  };
+  const _fuel = window.getAirStrikeFuel;
+  window.getAirStrikeFuel = function (typeId, owner) {
+    const f = _fuel.apply(this, arguments);
+    const who = owner || (gameState && gameState.playerCountry);
+    if (f && (BIRDS[typeId] || typeId === ID) && lvl(who) >= 2) f.amount = Math.max(1, Math.round(f.amount * 0.8));
+    return f;
+  };
+
+  // در فهرست ساخت/حملهٔ فرودگاه روسیه
+  const _items = RSCH.airItems;
+  RSCH.airItems = function (grp, owner) {
+    const a = _items.call(this, grp, owner);
+    if (grp === 'bomber' && owner === RUS) a.push(PAKDA);
+    return a;
+  };
+
+  // ---------------- محدودیت‌ها: تحقیق، فروشگاه، ۳ نوبت استراحت
+  const restLeft = owner => Math.max(0, (((gameState && gameState.pakdaCd) || {})[owner] || 0) - gameState.turn);
+  const restMsg = () => '⏳ PAK DA در حال آماده‌سازی است (۳ نوبت استراحت)؛ از نوبت ' + fa(gameState.turn + restLeft(gameState.playerCountry)) + ' دوباره آماده است';
+  const _prod = window.produceBaseWeapon;
+  window.produceBaseWeapon = function (facId, typeId) {
+    const fac = typeId === ID && gameState && gameState.facilities[facId];
+    if (fac && lvl(fac.owner) < 4) { showToast('🔬 ابتدا در ساختمان تحقیقات، مرحلهٔ ۴ «پرنده‌های نسل جدید پیشرفته» را کامل کنید'); return; }
+    return _prod.apply(this, arguments);
+  };
+  const _val = window.validateAirStrikePlacement;
+  window.validateAirStrikePlacement = function (cityId, typeId) {
+    if (typeId === ID && gameState) {
+      const n = restLeft(gameState.playerCountry);
+      if (n) return { ok: false, reason: restMsg() };
+    }
+    return _val.apply(this, arguments);
+  };
+  const _init = window.initiateAirStrike;
+  window.initiateAirStrike = function (cityId, typeId) {
+    if (typeId === ID && gameState) { const n = restLeft(gameState.playerCountry); if (n) { showToast(restMsg()); return; } }
+    return _init.apply(this, arguments);
+  };
+  const _range = window.toggleRangePreview;
+  window.toggleRangePreview = function (kind, cityId, typeId) {
+    if (typeId === ID) { showToast('🌍 برد PAK DA کل کرهٔ زمین است'); return; }
+    return _range.apply(this, arguments);
+  };
+  const _imp = window.resolveAirStrikeImpact;
+  window.resolveAirStrikeImpact = function (src, hex, sDef, delay) {
+    if (sDef && sDef.id === ID) {
+      (gameState.pakdaCd || (gameState.pakdaCd = {}))[src.owner] = gameState.turn + REST + 1;
+      const r = _imp.apply(this, arguments);
+      const a = animations[animations.length - 1];
+      if (a && a.type === 'strike') { a.pakda = true; a.plane = 'bomber'; a.isBomberStrike = true; }
+      return r;
+    }
+    return _imp.apply(this, arguments);
+  };
+
+  // ============================ مدل سه‌بعدی ============================
+  const T = window.PAKDA = { tpl: null, loading: null, def: PAKDA, restLeft };
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_PAKDA) return ok(b64ToArrayBuffer(window.MODEL3D_B64_PAKDA));
+      const s = document.createElement('script'); s.src = 'models/pakda-data.js?v=pd1';
+      s.onload = () => window.MODEL3D_B64_PAKDA ? ok(b64ToArrayBuffer(window.MODEL3D_B64_PAKDA)) : no(new Error('pakda-data')); s.onerror = () => no(new Error('pakda-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  const SPAN = 30;
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/pakda.glb?v=pd1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (o.geometry) o.geometry.dispose = () => { };
+          if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = 0.3; m.roughness = 0.7; m.userData = m.userData || {}; m.userData._shared = true; if (m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.24); } }
+        });
+        const holder = new THREE.Group(); holder.add(scene);
+        let bb = new THREE.Box3().setFromObject(holder); const k = SPAN / Math.max(bb.getSize(new THREE.Vector3()).x, 1e-6);
+        scene.scale.setScalar(k); bb = new THREE.Box3().setFromObject(holder); scene.position.sub(bb.getCenter(new THREE.Vector3()));
+        T.tpl = holder; return holder;
+      }).catch(e => { console.error('[pakda] model', e); T.loading = null; return null; });
+  };
+
+  const keep = g => { g.dispose = () => { }; return g; };
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const NOZ = [[-1.85, -0.05, -5.3], [1.85, -0.05, -5.3]];
+  const TIPX = 14.6, TIPZ = -7.2, BAY_X = 0.8, BAY_Z = -0.9;
+  let GEO = null;
+  function geo() {
+    if (GEO) return GEO;
+    const cone = (r, len) => {
+      const g = new THREE.ConeGeometry(r, len, 16, 10, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, -len / 2);
+      const P = g.attributes.position, col = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const k = Math.pow(clamp(1 + P.getZ(i) / len), 1.8); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return keep(g);
+    };
+    return GEO = {
+      core: cone(0.42, 3.6), plume: cone(0.7, 7.5), trail: cone(0.17, 18), disk: keep(new THREE.CircleGeometry(0.55, 20)),
+      diamond: keep(new THREE.SphereGeometry(0.22, 10, 8)), dot: keep(new THREE.SphereGeometry(0.2, 8, 6)),
+      ring: keep(new THREE.RingGeometry(0.82, 1, 48)), shell: keep(new THREE.SphereGeometry(1, 24, 14)),
+      strut: keep(new THREE.CylinderGeometry(0.13, 0.13, 1, 8)), wheel: keep(new THREE.CylinderGeometry(0.45, 0.45, 0.28, 14).rotateZ(Math.PI / 2))
+    };
+  }
+  const glow = (c, vc) => new THREE.MeshBasicMaterial({ color: c, vertexColors: !!vc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const solid = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.35, emissive: c, emissiveIntensity: 0.15 });
+
+  // بمب هدایت‌شونده: بدنه، دماغهٔ سرخ، چهار بالک
+  let BG = null;
+  function makeBomb() {
+    if (!BG) BG = {
+      tube: keep(new THREE.CylinderGeometry(0.3, 0.3, 2.1, 12).rotateX(Math.PI / 2)), tip: keep(new THREE.ConeGeometry(0.3, 0.85, 12).rotateX(Math.PI / 2)),
+      fin: keep(new THREE.BoxGeometry(1.15, 0.06, 0.5)), band: keep(new THREE.CylinderGeometry(0.315, 0.315, 0.16, 12).rotateX(Math.PI / 2)),
+      body: solid(0x3f4a3c), red: solid(0xdc2626), yel: solid(0xfbbf24)
+    };
+    const b = new THREE.Group(), add = (g, m, z, rz) => { const q = new THREE.Mesh(g, m); q.position.z = z || 0; q.rotation.z = rz || 0; b.add(q); };
+    add(BG.tube, BG.body); add(BG.tip, BG.red, 1.45); add(BG.band, BG.yel, 0.55); add(BG.fin, BG.body, -0.9, Math.PI / 4); add(BG.fin, BG.body, -0.9, -Math.PI / 4);
+    return b;
+  }
+
+  T.make = function (preview) {
+    const G = geo(), root = new THREE.Group(), body = T.tpl.clone(true); root.add(body);
+    const doors = [];
+    body.traverse(o => {
+      if (!/^door_\d$/.test(o.name)) return;
+      let mesh = null; o.traverse(q => { if (!mesh && q.isMesh) mesh = q; });
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const b = mesh.geometry.boundingBox; doors.push({ o, s: -Math.sign(b.min.x + b.max.x) || 1 });
+    });
+    const metal = solid(0x9ca3af), tyre = solid(0x111317);
+    const gears = [[0, -0.7, 4.2], [-2.6, -0.7, -1.8], [2.6, -0.7, -1.8]].map(([x, y, z]) => {
+      const g = new THREE.Group(); g.position.set(x, y, z);
+      const len = y + 2.9, strut = new THREE.Mesh(G.strut, metal); strut.scale.y = len; strut.position.y = -len / 2; g.add(strut);
+      for (const sx of [-0.33, 0.33]) { const w = new THREE.Mesh(G.wheel, tyre); w.position.set(sx, -len, 0); g.add(w); }
+      root.add(g); return g;
+    });
+    const eng = NOZ.map((p, n) => {
+      const e = new THREE.Group(); e.position.set(p[0], p[1], p[2]);
+      const core = new THREE.Mesh(G.core, glow(0xbfe9ff, true)), plume = new THREE.Mesh(G.plume, glow(0x4f7cff, true)), disk = new THREE.Mesh(G.disk, glow(0x9fd4ff));
+      const dia = [1, 2, 3].map(i => { const d = new THREE.Mesh(G.diamond, glow(0xffe6c2)); d.position.z = -i * 1.15; d.scale.setScalar(1.1 - i * 0.2); e.add(d); return d; });   // حلقه‌های ضربه‌ای پس‌سوز
+      e.add(plume, core, disk); e.visible = false; root.add(e); return { e, core, plume, disk, dia, ph: n * 1.9 };
+    });
+    const bay = new THREE.Group(); bay.visible = false; root.add(bay);
+    const bayGlow = new THREE.Mesh(G.disk, glow(0xff3b30)); bayGlow.rotation.x = Math.PI / 2; bayGlow.position.set(0, -0.7, BAY_Z); bayGlow.scale.set(2.4, 3.4, 1); bay.add(bayGlow);
+    const bombs = [[-BAY_X, 1.1], [BAY_X, 1.1], [-BAY_X, -1.3], [BAY_X, -1.3]].map(([x, dz]) => { const b = makeBomb(); b.position.set(x, -0.55, BAY_Z + dz); b.scale.setScalar(0.85); bay.add(b); return b; });
+    const trails = [-TIPX, TIPX, -1.85, 1.85].map((x, i) => { const t = new THREE.Mesh(G.trail, glow(0xdbeafe, true)); t.position.set(x, i < 2 ? 0.1 : -0.05, i < 2 ? TIPZ : -10); t.visible = false; root.add(t); return t; });
+    // موج شکست دیوار صوتی
+    const cone = new THREE.Mesh(G.ring, glow(0xe8f4ff)), cone2 = new THREE.Mesh(G.ring, glow(0x93c5fd)); cone.position.z = -1; cone2.position.z = -3.5; root.add(cone, cone2);
+    // سپر پنهان‌کاری پلاسما
+    const veil = new THREE.Mesh(G.shell, glow(0x8b5cf6)); veil.scale.set(16, 3, 9.5); veil.visible = false; root.add(veil);
+    const lamp = (c, x, y, z) => { const l = new THREE.Mesh(G.dot, glow(c)); l.position.set(x, y, z); root.add(l); return l; };
+    const lamps = { r: lamp(0xff2d2d, TIPX, 0.3, TIPZ), g: lamp(0x22ff66, -TIPX, 0.3, TIPZ), s: lamp(0xffffff, 0, 1.45, 1.5), b: lamp(0xff3b30, 0, -1.2, -3) };
+
+    const S = { thr: 0, gear: 0, bay: 0, roll: 0, veil: 0, boom: 0, dropped: 0 };
+    // thr موتور · gearUp جمع‌شدن چرخ · bayOpen درها · dropped تعداد بمب‌های رهاشده · vapor رد بخار · veil سپر پلاسما · boom موج صوتی ۰..۱
+    S.set = function (thr, gearUp, bayOpen, dropped, vapor, veilA, boom, time) {
+      S.thr = thr; S.gear = gearUp; S.bay = bayOpen;
+      for (const E of eng) {
+        const f = 0.9 + 0.07 * Math.sin(time * 43 + E.ph) + 0.05 * Math.sin(time * 87 + E.ph), hot = smooth((thr - 0.45) / 0.45);
+        E.e.visible = thr > 0.01;
+        E.disk.material.opacity = clamp(thr * 2) * 0.95; E.disk.scale.setScalar(0.75 + 0.35 * thr);
+        E.core.material.opacity = smooth((thr - 0.15) / 0.5) * 0.95; E.core.scale.set(1, 1, Math.max(0.05, thr) * f);
+        E.plume.material.opacity = hot * 0.75 * f; E.plume.scale.set(1, 1, Math.max(0.05, hot) * f);
+        E.dia.forEach((d, i) => { d.material.opacity = hot * (0.8 - i * 0.2) * (0.7 + 0.3 * Math.sin(time * 30 - i * 2 + E.ph)); });
+      }
+      const gu = smooth(gearUp);
+      for (const g of gears) { g.visible = gu < 0.98; g.rotation.x = -gu * 1.5; g.scale.setScalar(1 - 0.5 * gu); }
+      const bo = smooth(bayOpen); bay.visible = bo > 0.01;
+      for (const d of doors) d.o.rotation.z = d.s * bo * 1.6;
+      bayGlow.material.opacity = bo * (0.35 + 0.2 * Math.sin(time * 9));
+      bombs.forEach((b, i) => { b.visible = i >= dropped && bo > 0.3; });
+      for (let i = 0; i < trails.length; i++) { const t = trails[i]; t.visible = vapor > 0.02; t.material.opacity = (i < 2 ? 0.6 : 0.3) * clamp(vapor); t.scale.set(1, 1, 0.3 + 0.7 * clamp(vapor)); }
+      veil.visible = veilA > 0.01; veil.material.opacity = veilA * (0.06 + 0.035 * Math.sin(time * 13)); veil.rotation.y = Math.sin(time * 2) * 0.04;
+      const bm = clamp(boom), on = bm > 0 && bm < 1;
+      cone.material.opacity = on ? (1 - bm) * 0.8 : 0; cone.scale.setScalar(3 + bm * 17);
+      cone2.material.opacity = on ? (1 - bm) * 0.5 : 0; cone2.scale.setScalar(2 + bm * 11);
+      lamps.r.material.opacity = lamps.g.material.opacity = 0.9;
+      lamps.s.material.opacity = (time % 1.2) < 0.1 ? 1 : 0; lamps.b.material.opacity = ((time + 0.6) % 1.2) < 0.1 ? 1 : 0;
+    };
+    S.set(0, 0, 0, 0, 0, 0, 0, 0);
+    root.userData = { pakda: S };
+    if (preview) {
+      root.userData.fly = 1;
+      root.userData.tick = t => {
+        const ph = t % 15;
+        const thr = smooth((ph - 0.8) / 3) * (1 - 0.95 * smooth((ph - 13.4) / 1.4));
+        const gear = smooth((ph - 3.6) / 1.6) * (1 - smooth((ph - 12) / 1.6));
+        const open = smooth((ph - 7) / 1.2) * (1 - smooth((ph - 10.6) / 1.2));
+        S.set(thr, gear, open, ph > 8.4 && ph < 11.8 ? Math.min(4, Math.floor((ph - 8.4) / 0.4) + 1) : 0,
+          smooth((ph - 5) / 1) * (1 - smooth((ph - 11.6) / 1)), smooth((ph - 5.6) / 1) * (1 - smooth((ph - 7) / 0.6)), (ph - 5.2) / 1.1, t);
+      };
+    }
+    return root;
+  };
+  T.build = function (g) {
+    const m = T.make(false); g.add(m);
+    g.userData.pakda = m.userData.pakda; g.userData.b2Done = true;
+  };
+
+  // ============================ پرواز حمله ============================
+  T.PRE = 210;
+  T.flight = function (a, p0, p1) {
+    if (!a.pdPrep) { a.pdPrep = true; a.dur = 520 + T.PRE; a.fireAt = 0.6; }
+    const S = a.mesh.userData.pakda, gy = HEX_HEIGHT + 5.5, cy = HEX_HEIGHT + 92, A = 0.34;
+    const pre = clamp(a.p / T.PRE), v = clamp((a.p - T.PRE) / (a.dur - T.PRE));
+    const dx = a.tx - a.fx, dz = a.fy === a.ty && !dx ? 1 : a.ty - a.fy, L = Math.hypot(dx, dz) || 1;
+    const at = (w, out) => {
+      const s = w < A ? w * w / (A * (2 - A)) : (2 * w - A) / (2 - A), br = smooth((w - 0.78) / 0.22);
+      return out.set(a.fx + dx * s * 1.3 - dz / L * br * br * 70, gy + (cy - gy) * smooth((w - 0.14) / 0.3) + br * br * 60, a.fy + dz * s * 1.3 + dx / L * br * br * 70);
+    };
+    at(v, p0); at(v + 0.02, p1);
+    if (v <= 0) { p1.set(a.tx, gy, a.ty).sub(p0).setLength(1).add(p0); p0.x += Math.sin(a.p * 1.7) * 0.12 * pre; }
+    const thr = v <= 0 ? 0.25 * smooth(pre * 2.5) + 0.75 * smooth((pre - 0.4) / 0.6) : 1;
+    S.roll = smooth((v - 0.78) / 0.14) * 0.75 + (v > 0.3 && v < 0.45 ? Math.sin((v - 0.3) / 0.15 * Math.PI * 2) * 0.22 : 0);
+    S.set(thr, (v - 0.17) / 0.14, smooth((v - 0.48) / 0.1) * (1 - smooth((v - 0.76) / 0.08)), S.dropped,
+      smooth((v - 0.32) / 0.1), smooth((v - 0.36) / 0.06) * (1 - smooth((v - 0.5) / 0.06)), (v - 0.3) / 0.12, performance.now() / 1000);
+    return v;
+  };
+
+  // ============================ صدای مخصوص (ساخته‌شده با WebAudio) ============================
+  let AC = null, NOISE = null;
+  function audio() {
+    if (typeof SETTINGS !== 'undefined' && SETTINGS.sound === false) return null;
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    try {
+      if (!AC) { AC = new C(); NOISE = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = NOISE.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = last * 0.93 + (Math.random() * 2 - 1) * 0.25; d[i] = last; } }
+      if (AC.state === 'suspended') AC.resume().catch(() => { });
+    } catch (e) { return null; }
+    const v = typeof SETTINGS !== 'undefined' ? Number(SETTINGS.soundVolume) : 0.75;
+    return { c: AC, vol: Number.isFinite(v) ? clamp(v) : 0.75 };
+  }
+  const live = new Set();
+  T.engineSound = function () {
+    const x = audio(); if (!x) return null;
+    const c = x.c, t = c.currentTime, out = c.createGain(), nodes = [];
+    out.gain.setValueAtTime(0.001, t); out.gain.linearRampToValueAtTime(0.5 * x.vol, t + 2.6); out.connect(c.destination);
+    const osc = (type, f0, f1, gain, dur, detune) => {
+      const o = c.createOscillator(), g = c.createGain(); o.type = type; o.detune.value = detune || 0;
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.value = gain; o.connect(g); g.connect(out); o.start(t); nodes.push(o); return o;
+    };
+    osc('sine', 28, 52, 0.55, 4);                                    // غرش زیر‌صوت
+    osc('sawtooth', 48, 112, 0.09, 4); osc('sawtooth', 48, 112, 0.09, 4, 17);
+    osc('sine', 380, 1850, 0.035, 3.6); osc('triangle', 610, 2700, 0.015, 3.6);   // سوت توربین
+    const n = c.createBufferSource(), lp = c.createBiquadFilter(), ng = c.createGain(); n.buffer = NOISE; n.loop = true;
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(220, t); lp.frequency.linearRampToValueAtTime(1500, t + 4); ng.gain.value = 1.1;
+    n.connect(lp); lp.connect(ng); ng.connect(out); n.start(t); nodes.push(n);
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 7.5; lg.gain.value = 260; lfo.connect(lg); lg.connect(lp.frequency); lfo.start(t); nodes.push(lfo);
+    let dead = false;
+    const h = {
+      stop() {
+        if (dead) return; dead = true; live.delete(h); clearTimeout(h.to);
+        const now = c.currentTime;
+        try { out.gain.cancelScheduledValues(now); out.gain.setValueAtTime(Math.max(0.001, out.gain.value), now); out.gain.exponentialRampToValueAtTime(0.001, now + 0.9); nodes.forEach(q => q.stop(now + 1)); } catch (e) { }
+      }
+    };
+    h.to = setTimeout(h.stop, 22000); live.add(h); return h;
+  };
+  function burst(f0, f1, dur, gain, type, when) {
+    const x = audio(); if (!x) return;
+    const c = x.c, t = c.currentTime + (when || 0), g = c.createGain();
+    g.gain.setValueAtTime(gain * x.vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(c.destination);
+    if (type === 'noise') {
+      const n = c.createBufferSource(), lp = c.createBiquadFilter(); n.buffer = NOISE; n.loop = true; lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(f0, t); lp.frequency.exponentialRampToValueAtTime(f1, t + dur); n.connect(lp); lp.connect(g); n.start(t); n.stop(t + dur + 0.05);
+    } else {
+      const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(g); o.start(t); o.stop(t + dur + 0.05);
+    }
+  }
+  const sonicBoom = () => { burst(90, 30, 0.7, 0.9, 'sine'); burst(1800, 90, 0.9, 0.8, 'noise'); burst(80, 28, 0.6, 0.7, 'sine', 0.17); };
+  const whistle = when => burst(2100, 520, 1.15, 0.07, 'sine', when);
+  const bigBlast = () => { burst(70, 18, 3.4, 1.0, 'sine'); burst(2400, 60, 4.2, 1.0, 'noise'); burst(150, 30, 0.8, 0.7, 'triangle'); burst(500, 40, 5.5, 0.5, 'noise', 0.5); };
+  const _stopAll = GameAudio.stopAllTracks;
+  GameAudio.stopAllTracks = function () { for (const h of Array.from(live)) h.stop(); return _stopAll.apply(this, arguments); };
+
+  // ============================ جلوه‌ها: بمب‌ها، انفجار، قارچ ============================
+  let TEX = null;
+  function textures() {
+    if (TEX) return TEX;
+    const make = (stops, bumps) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+      const blob = (x, y, r) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); for (const [o, c] of stops) gr.addColorStop(o, c); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      if (bumps) { blob(64, 64, 46); let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) { const an = rnd() * 6.28, d = rnd() * 34; blob(64 + Math.cos(an) * d, 64 + Math.sin(an) * d, 12 + rnd() * 18); } }
+      else blob(64, 64, 63);
+      return new THREE.CanvasTexture(cv);
+    };
+    return TEX = {
+      smoke: make([[0, 'rgba(255,255,255,0.75)'], [0.6, 'rgba(255,255,255,0.45)'], [1, 'rgba(255,255,255,0)']], true),
+      fire: make([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.7)'], [1, 'rgba(255,255,255,0)']], true),
+      spark: make([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,240,200,0.9)'], [1, 'rgba(255,200,100,0)']])
+    };
+  }
+  const FX = []; let raf = 0;
+  function runFx() {
+    if (raf) return;
+    let last = performance.now();
+    const step = now => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      for (let i = FX.length - 1; i >= 0; i--) {
+        const e = FX[i]; e.t += dt;
+        if (e.t < 0) continue;
+        e.obj.visible = true;
+        const k = e.t / e.life;
+        if (k >= 1) { fxGroup.remove(e.obj); if (e.obj.material) e.obj.material.dispose(); FX.splice(i, 1); if (e.end) e.end(); continue; }
+        e.up(e.obj, k, e.t, dt);
+      }
+      raf = FX.length ? requestAnimationFrame(step) : 0;
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function add(obj, life, delay, up, end) { obj.visible = false; fxGroup.add(obj); FX.push({ obj, life, t: -(delay || 0), up, end }); runFx(); return obj; }
+  const sprite = (tex, color, additive) => new THREE.Sprite(new THREE.SpriteMaterial({ map: textures()[tex], color, transparent: true, opacity: 0, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  const R = () => Math.random();
+  const lite = () => (typeof SETTINGS !== 'undefined' && SETTINGS.heavyFx === false);
+  const A3 = new THREE.Color(), B3 = new THREE.Color();
+  const tint = (m, c0, c1, k) => m.color.copy(A3.set(c0)).lerp(B3.set(c1), clamp(k));
+
+  // یک ذرهٔ پف: از pos با سرعت vel، رشد s0→s1، رنگ c0→c1
+  function puff(tex, additive, x, y, z, vx, vy, vz, s0, s1, c0, c1, op, life, delay, drag) {
+    const s = sprite(tex, c0, additive); s.position.set(x, y, z); s.material.rotation = R() * 6.28;
+    const spin = (R() - 0.5) * 0.5;
+    add(s, life, delay, (o, k, t, dt) => {
+      const d = Math.pow(drag || 0.35, dt); vx *= d; vy *= d; vz *= d;
+      o.position.x += vx * dt; o.position.y += vy * dt; o.position.z += vz * dt;
+      o.scale.setScalar(s0 + (s1 - s0) * (1 - Math.pow(1 - k, 3)));
+      o.material.opacity = op * Math.min(1, k * 14) * (1 - smooth((k - 0.55) / 0.45));
+      o.material.rotation += spin * dt; tint(o.material, c0, c1, k * 1.6);
+    });
+  }
+  function ringWave(x, y, z, r0, r1, color, op, life, delay) {
+    const m = new THREE.Mesh(geo().ring, glow(color)); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
+    add(m, life, delay, (o, k) => { o.scale.setScalar(r0 + (r1 - r0) * (1 - Math.pow(1 - k, 3))); o.material.opacity = op * (1 - k); });
+  }
+  function shake(v) { if (typeof SETTINGS === 'undefined' || SETTINGS.camShake !== false) camShake = Math.min(5, camShake + v); }
+
+  function bombHit(x, z, n) {
+    const y = HEX_HEIGHT + 3;
+    burst(130, 28, 1.3, 0.75, 'sine'); burst(2000, 110, 1.2, 0.6, 'noise'); shake(1.4);
+    puff('spark', true, x, y + 3, z, 0, 0, 0, 8, 34, '#ffffff', '#ffb347', 1, 0.35, 0);
+    ringWave(x, y + 0.5, z, 2, 24, 0xffd9a0, 0.9, 0.6, 0);
+    const N = lite() ? 6 : 14;
+    for (let i = 0; i < N; i++) {
+      const a = R() * 6.28, sp = 8 + R() * 16;
+      puff('fire', true, x, y + 2, z, Math.cos(a) * sp, 8 + R() * 22, Math.sin(a) * sp, 3, 9 + R() * 6, '#ffe08a', '#c2410c', 0.95, 0.55 + R() * 0.35, 0, 0.12);
+      if (i % 2) puff('smoke', false, x, y + 3, z, Math.cos(a) * sp * 0.6, 10 + R() * 16, Math.sin(a) * sp * 0.6, 4, 14 + R() * 6, '#8a7a6a', '#2b2b30', 0.75, 2 + R(), 0.12, 0.25);
+    }
+    if (typeof spawnFloatingText === 'function') spawnFloatingText(x, z - 14 - n * 9, '💣 ' + fa(n + 1) + ' × ۱۵۰', '#fbbf24');
+  }
+
+  // انفجار نهایی: درخشش، گوی آتش، ستون دود، کلاهک قارچی چرخان، حلقهٔ گردوغبار، اخگرها، دهانهٔ سوخته
+  function mushroom(x, z) {
+    const y = HEX_HEIGHT + 2, q = lite() ? 0.45 : 1, H = 66;
+    bigBlast(); shake(5);
+    puff('spark', true, x, y + 10, z, 0, 0, 0, 30, 150, '#ffffff', '#ff9d3b', 1, 0.7, 0);
+    puff('spark', true, x, y + 6, z, 0, 0, 0, 20, 80, '#fff4c2', '#ff6a00', 0.9, 1.6, 0);
+    ringWave(x, y + 0.8, z, 3, 85, 0xfff0d0, 0.95, 1.1, 0);
+    ringWave(x, y + 0.6, z, 3, 62, 0xff8a2b, 0.8, 1.8, 0.12);
+    // موج صدمه در هوا
+    const dome = new THREE.Mesh(geo().shell, glow(0xffdcb0)); dome.position.set(x, y, z);
+    add(dome, 0.9, 0, (o, k) => { o.scale.setScalar(5 + 52 * (1 - Math.pow(1 - k, 3))); o.material.opacity = 0.3 * (1 - k); });
+    // نور روی زمین و دهانهٔ سوخته
+    const scorch = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x0c0a09, transparent: true, opacity: 0, depthWrite: false }));
+    scorch.rotation.x = -Math.PI / 2; scorch.position.set(x, y + 0.2, z); scorch.scale.setScalar(19);
+    add(scorch, 14, 0.2, (o, k) => { o.material.opacity = 0.7 * Math.min(1, k * 12) * (1 - smooth((k - 0.6) / 0.4)); });
+    // گوی آتش اولیه
+    for (let i = 0; i < 26 * q; i++) {
+      const a = R() * 6.28, sp = R() * 24;
+      puff('fire', true, x, y + 4 + R() * 6, z, Math.cos(a) * sp, 6 + R() * 26, Math.sin(a) * sp, 8, 20 + R() * 14, '#ffd27a', '#b91c1c', 0.95, 1.1 + R() * 0.9, R() * 0.15, 0.1);
+    }
+    // ستون (ساقهٔ قارچ): دود پی‌درپی که بالا می‌رود
+    for (let i = 0; i < 46 * q; i++) {
+      const d = i / (46 * q), a = R() * 6.28, rr = R() * 4;
+      const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, top = H * (0.95 - d * 0.8) + R() * 6, s = sprite('smoke', '#ff9b45'), life = 6.5 + R() * 1.5, sz = 10 + R() * 8;
+      s.position.set(px, y, pz);
+      add(s, life, 0.15 + d * 1.1, (o, k, t) => {
+        o.position.y = y + top * (1 - Math.exp(-t * 1.1)) + t * 1.2; o.scale.setScalar(sz * (0.6 + 0.8 * clamp(k * 2.5)));
+        o.material.opacity = 0.92 * Math.min(1, t * 5) * (1 - smooth((k - 0.65) / 0.35)); tint(o.material, '#ff9b45', i % 3 ? '#3a3734' : '#5b524a', t / 1.6);
+      });
+    }
+    // کلاهک: حلقهٔ چنبره‌ای که از داخل بالا می‌آید و به بیرون می‌غلتد
+    for (let i = 0; i < 90 * q; i++) {
+      const a = (i / (90 * q)) * 6.28 * 7 + R() * 0.4, ph0 = R() * 6.28, rm = 0.75 + R() * 0.4, sz = 12 + R() * 11, jit = R() * 5;
+      const s = sprite('smoke', '#ffb257'), life = 7.5 + R() * 1.5;
+      add(s, life, 0.35 + R() * 0.35, (o, k, t) => {
+        const rise = 1 - Math.exp(-t * 0.95), big = 4 + 21 * (1 - Math.exp(-t * 0.8)), tube = 3 + 8 * (1 - Math.exp(-t)), roll = ph0 + t * 2.1 * Math.exp(-t * 0.18);
+        const rad = (big + Math.cos(roll) * tube) * rm;
+        o.position.set(x + Math.cos(a) * rad, y + 8 + H * rise + t * 1.5 + Math.sin(roll) * tube * 0.85 + jit, z + Math.sin(a) * rad);
+        o.scale.setScalar(sz * (0.55 + 0.65 * clamp(t / 1.8)));
+        o.material.opacity = 0.93 * Math.min(1, t * 4) * (1 - smooth((k - 0.62) / 0.38));
+        tint(o.material, '#ffb257', i % 4 ? '#453f3a' : '#6e6258', (t - 0.3 - (i % 5) * 0.25) / 2);
+      });
+    }
+    // هستهٔ سرخ داخل کلاهک
+    for (let i = 0; i < 16 * q; i++) {
+      const a = R() * 6.28, rr = R() * 14, sz = 12 + R() * 10, s = sprite('fire', '#ffd166', true);
+      add(s, 3.2 + R(), 0.4 + R() * 0.5, (o, k, t) => {
+        const rise = 1 - Math.exp(-t * 0.95);
+        o.position.set(x + Math.cos(a) * rr * (0.4 + rise), y + 6 + H * rise + Math.sin(a * 3) * 3, z + Math.sin(a) * rr * (0.4 + rise));
+        o.scale.setScalar(sz * (0.7 + rise * 0.6)); o.material.opacity = 0.8 * (1 - k); tint(o.material, '#ffd166', '#991b1b', k);
+      });
+    }
+    // حلقهٔ گردوغبار روی زمین
+    for (let i = 0; i < 40 * q; i++) {
+      const a = (i / (40 * q)) * 6.28, sp = 34 + R() * 14;
+      puff('smoke', false, x, y + 2, z, Math.cos(a) * sp, 1 + R() * 3, Math.sin(a) * sp, 6, 17 + R() * 7, '#d6b88f', '#6b5b4b', 0.7, 3 + R(), 0.05, 0.28);
+    }
+    // اخگرهای پرتابی
+    for (let i = 0; i < 36 * q; i++) {
+      const a = R() * 6.28, sp = 14 + R() * 30, s = sprite('spark', '#ffb547', true); let vy = 22 + R() * 46;
+      s.position.set(x, y + 4, z); s.scale.setScalar(1.6 + R() * 2);
+      add(s, 1.6 + R() * 1.4, R() * 0.2, (o, k, t, dt) => { vy -= 42 * dt; o.position.x += Math.cos(a) * sp * dt; o.position.z += Math.sin(a) * sp * dt; o.position.y = Math.max(y, o.position.y + vy * dt); o.material.opacity = 1 - k; tint(o.material, '#ffe6a3', '#ea580c', k); });
+    }
+    // آتش باقی‌مانده روی زمین
+    for (let i = 0; i < 30 * q; i++) {
+      const a = R() * 6.28, rr = R() * 15, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, d = 0.5 + R() * 6;
+      puff('fire', true, px, y + 1.5, pz, 0, 5 + R() * 4, 0, 3, 7 + R() * 3, '#ffbe4d', '#9a3412', 0.9, 1 + R(), d, 0.6);
+      if (i % 3 === 0) puff('smoke', false, px, y + 5, pz, 2, 8 + R() * 5, 1, 4, 12, '#4b4440', '#22201f', 0.55, 3, d + 0.3, 0.7);
+    }
+  }
+
+  // رهاسازی چهار بمب از زیر شکم؛ آسیب وقتی بمب چهارم برخورد کرد اعمال می‌شود
+  T.drop = function (a, onImpact) {
+    const spread = [[-8, -5], [8, -3], [-5, 8], [6, 7]];
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(guard); if (onImpact) onImpact(); };
+    const guard = setTimeout(finish, 9000);   // اگر صفحه در پس‌زمینه برود، آسیب از دست نمی‌رود
+    const S = a.mesh.userData.pakda;
+    spread.forEach(([ox, oz], i) => {
+      const delay = i * 0.32, FALL = 1.45, b = makeBomb(), from = new THREE.Vector3(), prev = new THREE.Vector3();
+      const tx = a.tx + ox, tz = a.ty + oz; let started = false, smokeT = 0;
+      b.scale.setScalar(2.1);
+      whistle(delay + 0.15);
+      add(b, FALL, delay, (o, k, t, dt) => {
+        if (!started) { started = true; S.dropped = Math.max(S.dropped, i + 1); if (a.mesh.parent) from.copy(a.mesh.position); else from.set(a.tx, HEX_HEIGHT + 90, a.ty); from.y -= 3; prev.copy(from); o.position.copy(from); }
+        const h = 1 - (1 - k) * (1 - k);                     // سرعت افقی هواپیما کم‌کم گرفته می‌شود
+        o.position.set(from.x + (tx - from.x) * h, from.y + (HEX_HEIGHT + 3 - from.y) * k * k, from.z + (tz - from.z) * h);
+        if (o.position.distanceToSquared(prev) > 0.01) o.lookAt(o.position.x * 2 - prev.x, o.position.y * 2 - prev.y, o.position.z * 2 - prev.z);
+        o.rotateZ(t * 7); prev.copy(o.position);
+        smokeT += dt;
+        if (smokeT > (lite() ? 0.09 : 0.045)) { smokeT = 0; puff('smoke', false, o.position.x, o.position.y, o.position.z, 0, 0.5, 0, 1.2, 4, '#f1f5f9', '#94a3b8', 0.6, 0.9, 0); puff('spark', true, o.position.x, o.position.y, o.position.z, 0, 0, 0, 3, 1, '#ffd08a', '#f97316', 0.9, 0.18, 0); }
+      }, () => {
+        bombHit(tx, tz, i);
+        if (i === 3) { mushroom(a.tx, a.ty); finish(); }
+      });
+    });
+  };
+  T.sonic = sonicBoom;
+  T.fx = { mushroom, FX };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2600); else window.addEventListener('load', () => setTimeout(kick, 2600));
 })();
 </script>
 <script id="s400-mod">
@@ -45077,6 +45583,7 @@ const PV_MAKE = {
   thaad: () => window.THAAD3D.makePreview(),
   s400: () => window.S4003D.makePreview(),
   h20: () => window.H20GLB.make(true),
+  pakda: () => window.PAKDA.make(true),
   j36: () => window.J36GLB.make(true),
   bomber_b2: () => window.B2GLB.make(true)
 };
@@ -45118,6 +45625,7 @@ function pvDraw(cv, id, t) {
   if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;
   if (id === 's400' && !(window.S4003D && window.S4003D.tpl)) return;
   if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;
+  if (id === 'pakda' && !(window.PAKDA && window.PAKDA.tpl)) return;
   if (id === 'j36' && !(window.J36GLB && window.J36GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   if (id === 'bomber_b2' && !(window.B2GLB && window.B2GLB.tpl)) return;
   const it = pvItem(id), r = PV.r, cam = PV.cam;
@@ -45211,6 +45719,11 @@ const S400_SVG = '<svg viewBox="0 0 400 220" xmlns="http://www.w3.org/2000/svg">
 let shopTab = 'units';
 
 const SHOP_ITEMS = {
+  pakda: { price: 4500, live: true, art: () => '<img alt="PAK DA" src="data:image/webp;base64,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">', name: '🦅 بمب‌افکن نسل جدید PAK DA', tag: '🚀 نسل جدید',
+    desc: 'بال‌پرندهٔ فوق‌پیشرفتهٔ روسیه با برد کل کرهٔ زمین. چهار بمب ۱۵۰تایی را روی هدف می‌ریزد و قارچی از آتش و دود به جا می‌گذارد. فقط یک فروند؛ بعد از هر حمله ۳ نوبت استراحت.',
+    stats: () => shopStat('💥 قدرت', 600, 600, '') + shopStat('🏭 علیه تأسیسات', 325, 600, '') + shopStat('🎯 برد', 100, 100, '', 'کل کرهٔ زمین') + shopStat('👻 رادارگریزی', 85, 100, '', '۸۵٪'),
+    req: ['🇷🇺 فقط روسیه', '🔬 تحقیق «پرنده‌های نسل جدید» مرحلهٔ ۴', '🛫 فرودگاه سطح ۳', '💰 ۲٬۵۰۰ سکه · ⚡ ۱۵۰', '✈️ حداکثر ۱ فروند', '⏳ ۳ نوبت استراحت'],
+    where: 'بعد از تحقیق، در فرودگاه سطح ۳ بسازید' },
   tank_nuke: { price: 3800, art: () => TANK_SVG, name: '☢️ تانک هسته‌ای اورانیومی', tag: '🔥 ویژه',
     desc: 'غول زرهی با رآکتور اورانیومی. دو حرکت ۱۰ خانه‌ای در هر نوبت، سوخت از ذخیرهٔ اورانیوم و زرهٔ مرکب سنگین؛ بزرگ‌تر و مرگبارتر از تانک پیشرفته.',
     stats: () => shopStat('⚔️ قدرت', 108, 120, '+۴۰ از پیشرفته') + shopStat('❤️ سلامتی', 260, 300, '+۴۰') + shopStat('🛡️ سپر', 83, 100, '+۳۱') + shopStat('👣 حرکت', 20, 24, '', '۱۰ خانه × ۲'),
@@ -45297,12 +45810,13 @@ const SHOP_META = {
   tank_nuke: { c: 'ALL', t: 'nuke', r: 'legend' }, sub_nuke: { c: 'ALL', t: 'sea', r: 'epic' }, aa_nuke: { c: 'ALL', t: 'def', r: 'epic' },
   bomber_b2: { c: 'USA', t: 'air', r: 'legend' }, thaad: { c: 'USA', t: 'def', r: 'legend' },
   s400: { c: 'RUS', t: 'def', r: 'epic' }, su57: { c: 'RUS', t: 'air', r: 'epic' }, tu160: { c: 'RUS', t: 'air', r: 'legend' },
+  pakda: { c: 'RUS', t: 'air', r: 'legend' },
   h20: { c: 'CHN', t: 'air', r: 'legend' }, j36: { c: 'CHN', t: 'air', r: 'epic' }
 };
 const SHOP_TYPES = { air: '✈️ هوایی', def: '🛡️ پدافند', land: '🪖 زمینی', sea: '🌊 دریایی', nuke: '☢️ هسته‌ای' };
 const SHOP_CNT = { ALL: ['🌍', 'عمومی'], RUS: ['🇷🇺', 'روسیه'], USA: ['🇺🇸', 'آمریکا'], CHN: ['🇨🇳', 'چین'] };
 const SHOP_RAR = { legend: '👑 افسانه‌ای', epic: '💎 حماسی', rare: '⭐ نادر' };
-const SHOP_UNITS = ['tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36'];
+const SHOP_UNITS = ['pakda', 'tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36'];
 let shopCountry = 'all', shopType = 'all', shopSort = 'def', shopAnim = true; const shopOpen = new Set();
 function shopKpis(it) {
   const t = document.createElement('div'); t.innerHTML = it.stats(); const out = [];
