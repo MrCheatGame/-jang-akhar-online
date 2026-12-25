@@ -19217,7 +19217,7 @@ function update3DAnimations(dt) {
       continue;
     }
     a.p += dt;
-    const t = Math.min(1, a.p / a.dur);
+    let t = Math.min(1, a.p / a.dur);
 
     if (a.type === 'impactMark') {
       if (a.mesh) { a.mesh.scale.setScalar(6 + a.p * 0.1); a.mesh.material.opacity = 0.95 * (1 - t); }
@@ -19328,6 +19328,17 @@ function update3DAnimations(dt) {
       );
     }
 
+    // 🇨🇳 H-20: مسیر و انیمیشن مخصوص (روشن شدن موتور، برخاستن، جمع شدن چرخ، دریچهٔ بمب)
+    const h20S = a.mesh.userData.h20;
+    if (h20S && window.H20GLB) {
+      t = window.H20GLB.flight(a, _p0, _p1);
+      if (heavyFx && h20S.thr > 0.35 && t < 0.2 && Math.random() < 0.55 * (window._fr || 1)) {   // گردوغبار پشت موتورها روی باند
+        const dx = a.tx - a.fx, dz = a.ty - a.fy, L = Math.hypot(dx, dz) || 1, side = Math.random() < 0.5 ? -3 : 3;
+        const x = _p0.x - dx / L * 16 - dz / L * side, z = _p0.z - dz / L * 16 + dx / L * side;
+        const tr = makePuffMesh(x, HEX_HEIGHT + 4, z, 2.2, '#cbd5e1', 0.45);
+        animations.push({ type: 'puff3d', x, y: HEX_HEIGHT + 4, z, vx: -dx / L * 0.55, vy: 0.1, vz: -dz / L * 0.55, r: 2.2, p: 0, dur: 34, delay: 0, mesh: tr });
+      }
+    }
     a.mesh.position.copy(_p0);
     if (_p1.distanceToSquared(_p0) > 0.0001) {
       a.mesh.lookAt(_p1);
@@ -19335,10 +19346,10 @@ function update3DAnimations(dt) {
     const ud0 = a.mesh.userData;
     if (ud0.flame) { const fs = 0.75 + Math.random() * 0.6; ud0.flame.scale.set(fs, fs, fs * 1.25); }
     if (ud0.rotor) ud0.rotor.rotation.y += 0.9 * dt;
-    if (kind === 'jet') a.mesh.rotateZ(Math.sin(a.p * 0.06) * 0.35);
+    if (kind === 'jet') a.mesh.rotateZ(Math.sin(a.p * 0.06) * (h20S ? (t > 0.3 ? 0.08 : 0) : 0.35));
 
     // Smoke trail for missiles & jets (skip when heavyFx is off for Android battery/GPU efficiency)
-    if (!a.inf && heavyFx && Math.random() < Math.min(1, 0.65 * (window._fr || 1)) * (animations.length > 260 ? 260 / animations.length : 1)) {
+    if (!a.inf && heavyFx && !h20S && Math.random() < Math.min(1, 0.65 * (window._fr || 1)) * (animations.length > 260 ? 260 / animations.length : 1)) {
       const tr = makePuffMesh(_p0.x, _p0.y, _p0.z, 1.3, '#e8ecf2', 0.55);
       animations.push({ type: 'puff3d', x: _p0.x, y: _p0.y, z: _p0.z, vx: 0, vy: 0.12, vz: 0, r: 1.3, p: 0, dur: 28, delay: 0, mesh: tr });
     }
@@ -19362,7 +19373,7 @@ function update3DAnimations(dt) {
     }
 
     // Jet drops bomb or fires missiles over target and cuts fighter engine roar cleanly at release/impact
-    if (kind === 'jet' && !a.fired && t >= 0.72) {
+    if (kind === 'jet' && !a.fired && t >= (a.fireAt || 0.72)) {
       a.fired = true;
       const cb = a.onImpact;
       a.onImpact = null;
@@ -41110,7 +41121,7 @@ try{
   function fallback() {
     return new Promise((ok, no) => {
       if (window.MODEL3D_B64_H20) return ok(b64ToArrayBuffer(window.MODEL3D_B64_H20));
-      const s = document.createElement('script'); s.src = 'models/h20-data.js?v=h20a';
+      const s = document.createElement('script'); s.src = 'models/h20-data.js?v=80d2f90b';
       s.onload = () => window.MODEL3D_B64_H20 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_H20)) : no(new Error('h20-data')); s.onerror = () => no(new Error('h20-data.js'));
       document.head.appendChild(s);
     });
@@ -41118,7 +41129,7 @@ try{
   T.load = function () {
     if (T.loading) return T.loading;
     if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
-    return T.loading = fetch('models/h20.glb?v=h20a').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+    return T.loading = fetch('models/h20.glb?v=80d2f90b').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
       .then(parse).then(scene => {
         scene.traverse(o => {
           if (o.geometry) o.geometry.dispose = () => { };
@@ -41132,18 +41143,104 @@ try{
         T.tpl = holder; return holder;
       }).catch(e => { console.error('[h20] model', e); T.loading = null; return null; });
   };
+  // ---------------- جلوه‌ها و قطعات متحرک (مختصات بعد از نرمال‌سازی: دهانهٔ بال ۲۸، دماغه +Z) ----------------
+  const NOZ = [[-1.87, 0.66, -5.2], [1.87, 0.66, -5.2]];     // خروجی دو موتور روی پشت بدنه
+  const keep = g => { g.dispose = () => { }; return g; };     // هندسه‌ها مشترک‌اند
+  let GEO_FX = null;
+  function fxGeo() {
+    if (GEO_FX) return GEO_FX;
+    const cone = (r, len) => {   // شعلهٔ نرم: روشنایی از ریشه تا نوک محو می‌شود (با ترکیب جمعی، سیاه = نامرئی)
+      const g = new THREE.ConeGeometry(r, len, 14, 6, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, -len / 2);
+      const P = g.attributes.position, col = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const k = Math.pow(clamp(1 + P.getZ(i) / len), 2.2); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return keep(g);
+    };   // ریشه روی مبدأ، نوک رو به عقب
+    const door = sx => { const g = new THREE.BoxGeometry(0.95, 0.07, 6.2); g.translate(sx * 0.475, 0, 0); return keep(g); };
+    return GEO_FX = {
+      core: cone(0.34, 3.2), plume: cone(0.62, 6.4), disk: keep(new THREE.CircleGeometry(0.5, 20)), dot: keep(new THREE.SphereGeometry(0.17, 8, 6)),
+      doorL: door(1), doorR: door(-1), bay: keep(new THREE.BoxGeometry(1.9, 0.05, 6.2)), bomb: keep(new THREE.CylinderGeometry(0.19, 0.19, 2.1, 8).rotateX(Math.PI / 2))
+    };
+  }
+  const glowMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const solid = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.2 });
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
   T.make = function (preview) {
-    const root = new THREE.Group(); root.add(T.tpl.clone(true));
-    if (preview) root.userData = { fly: 1 };
+    const G = fxGeo(), root = new THREE.Group(), body = T.tpl.clone(true); root.add(body);
+    const find = n => { let h = null; body.traverse(o => { if (!h && o.name === n) h = o; }); return h; };
+    const gears = [['gear_nose', 1], ['gear_l', 1], ['gear_r', 1]].map(([n]) => find(n)).filter(Boolean).map(o => ({ o, y: o.position.y }));
+    const eng = NOZ.map(p => {
+      const e = new THREE.Group(); e.position.set(p[0], p[1], p[2]);
+      const soft = c => { const m = glowMat(c); m.vertexColors = true; return m; };
+      const core = new THREE.Mesh(G.core, soft(0x93dcff)), plume = new THREE.Mesh(G.plume, soft(0xff8a2b)), disk = new THREE.Mesh(G.disk, glowMat(0xffb057));
+      disk.position.z = -0.05; e.add(plume, core, disk); e.visible = false; root.add(e);
+      return { e, core, plume, disk };
+    });
+    // دریچهٔ بمب زیر شکم
+    const bay = new THREE.Group(); bay.position.set(0, -0.6, 1.2); bay.visible = false; root.add(bay);
+    const hole = new THREE.Mesh(G.bay, new THREE.MeshBasicMaterial({ color: 0x05070a })); bay.add(hole);
+    const bombs = [-0.45, 0.45].map(x => { const b = new THREE.Mesh(G.bomb, solid(0x6b7280)); b.position.set(x, -0.2, 0); bay.add(b); return b; });
+    const doorL = new THREE.Mesh(G.doorL, solid(0x2b3648)), doorR = new THREE.Mesh(G.doorR, solid(0x2b3648));
+    doorL.position.set(-0.95, -0.06, 0); doorR.position.set(0.95, -0.06, 0); bay.add(doorL, doorR);
+    // چراغ‌های ناوبری
+    const lamp = (c, x, y, z) => { const l = new THREE.Mesh(G.dot, glowMat(c)); l.position.set(x, y, z); root.add(l); return l; };
+    const lamps = { r: lamp(0xff2d2d, 13.8, 0.35, -8.1), g: lamp(0x22ff66, -13.8, 0.35, -8.1), b: lamp(0xffffff, 0, 1.75, 0.4) };
+    const S = { thr: 0, gear: 0, bay: 0, dropped: false };
+    // throttle: ۰..۱ قدرت موتور · gearUp: ۰ باز تا ۱ جمع · bayOpen: ۰..۱ · time: ثانیه
+    S.set = function (thr, gearUp, bayOpen, time) {
+      S.thr = thr; S.gear = gearUp; S.bay = bayOpen;
+      const flick = 0.9 + 0.07 * Math.sin(time * 47) + 0.05 * Math.sin(time * 91);
+      for (const E of eng) {
+        E.e.visible = thr > 0.01;
+        E.disk.material.opacity = clamp(thr * 2.2) * 0.95; E.disk.scale.setScalar(0.7 + 0.5 * thr);
+        E.core.material.opacity = smooth((thr - 0.25) / 0.5) * 0.9; E.core.scale.set(1, 1, Math.max(0.05, thr) * flick);
+        E.plume.material.opacity = smooth((thr - 0.05) / 0.6) * 0.75 * flick; E.plume.scale.set(1, 1, Math.max(0.05, thr * thr) * flick);
+      }
+      const gu = smooth(gearUp);
+      for (const g of gears) { g.o.visible = gu < 0.98; g.o.rotation.x = -gu * 1.45; g.o.position.y = g.y + gu * 0.034; }   // تا شدن به جلو و داخل بدنه (واحد خام مدل)
+      bay.visible = bayOpen > 0.01; const bo = smooth(bayOpen);
+      doorL.rotation.z = -bo * 1.6; doorR.rotation.z = bo * 1.6;
+      for (const b of bombs) b.visible = !S.dropped;
+      const blink = (time % 1.1) < 0.12;
+      lamps.r.material.opacity = lamps.g.material.opacity = 0.9; lamps.b.material.opacity = blink ? 1 : 0;
+    };
+    S.set(0, 0, 0, 0);
+    root.userData = { h20: S };
+    if (preview) {   // پیش‌نمایش فروشگاه: روشن شدن موتور، جمع شدن چرخ، دریچهٔ بمب و برگشت
+      root.userData.fly = 1;
+      root.userData.tick = t => {
+        const ph = t % 14;
+        const thr = smooth((ph - 0.8) / 3) * (1 - 0.95 * smooth((ph - 12.4) / 1.4));
+        const gear = smooth((ph - 4.6) / 1.6) * (1 - smooth((ph - 11) / 1.4));
+        const open = smooth((ph - 6.6) / 1.2) * (1 - smooth((ph - 9.4) / 1.2));
+        S.dropped = ph > 8.6 && ph < 10.8;
+        S.set(thr, gear, open, t);
+      };
+    }
     return root;
   };
   window.buildH20Model3D = function (g, jb) {
-    g.add(T.make());
-    // درخشش گرمایی بسیار کم (رادارگریز) — مثل B-2
-    const hm = () => new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 8), getMat('#fb923c', { emissive: 0xf97316, emissiveIntensity: 0.5 }));
-    const fl = new THREE.Group(); fl.position.set(0, T.flY == null ? 0.3 : T.flY, T.flZ == null ? -4.4 : T.flZ);
-    for (const x of [-1.4, 1.4]) { const m = hm(); m.rotation.x = -Math.PI / 2; m.position.set(x, 0, -1.1); fl.add(m); }
-    g.userData.flame = fl; g.userData.b2Done = true; g.add(fl);
+    const m = T.make(false); g.add(m);
+    g.userData.h20 = m.userData.h20; g.userData.b2Done = true;
+  };
+  // ---------------- پرواز حمله: روشن شدن موتور روی باند ← دویدن و برخاستن ← جمع شدن چرخ ← دریچهٔ بمب ----------------
+  T.PRE = 190;                       // زمان روشن شدن موتورها (واحد انیمیشن بازی، ≈ ۲٫۷ ثانیه)
+  // خروجی: پیشرفت پرواز ۰..۱ (۰ یعنی هنوز روی باند)
+  T.flight = function (a, p0, p1) {
+    if (!a.h20Prep) { a.h20Prep = true; a.dur = Math.max(a.dur, 260) + T.PRE; a.fireAt = 0.78; }
+    const S = a.mesh.userData.h20, gy = HEX_HEIGHT + 7, cy = HEX_HEIGHT + 64, A = 0.36;
+    const pre = clamp(a.p / T.PRE), v = clamp((a.p - T.PRE) / (a.dur - T.PRE));
+    const at = (w, out) => {
+      const s = w < A ? w * w / (A * (2 - A)) : (2 * w - A) / (2 - A);
+      return out.set(a.fx + (a.tx - a.fx) * s * 1.28, gy + (cy - gy) * smooth((w - 0.16) / 0.3), a.fy + (a.ty - a.fy) * s * 1.28);
+    };
+    at(v, p0); at(Math.min(1, v + 0.025) || 0.025, p1);
+    if (v <= 0) { p1.set(a.tx, gy, a.ty).sub(p0).setLength(1).add(p0); p0.x += Math.sin(a.p * 1.7) * 0.12 * pre; }   // لرزش بدنه هنگام گاز دادن
+    else if (p1.distanceToSquared(p0) < 0.01) p1.set(a.tx, p0.y, a.ty).sub(p0).setLength(1).add(p0);
+    const thr = v <= 0 ? 0.25 * smooth(pre * 2.5) + 0.75 * smooth((pre - 0.4) / 0.6) : 1 - 0.3 * smooth((v - 0.45) / 0.2);
+    S.dropped = !!a.fired;
+    S.set(thr, (v - 0.2) / 0.16, smooth((v - 0.6) / 0.12) * (1 - smooth((v - 0.86) / 0.1)), performance.now() / 1000);
+    return v;
   };
   const kick = () => { try { T.load(); } catch (e) { } };
   if (document.readyState === 'complete') setTimeout(kick, 3000); else window.addEventListener('load', () => setTimeout(kick, 3000));
