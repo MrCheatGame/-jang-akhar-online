@@ -11284,7 +11284,7 @@ function moveUnitToHex(unit, targetHex) {
   unit.moved = unit.movesUsed >= (uDef.maxMoves || 1);
   targetHex.unitId = unit.id;
 
-  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' ? 1350 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
+  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' || unit.type === 's400' ? 1350 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
   if (unit.owner === gameState.playerCountry) GameAudio.playUnitMove(uDef.category);
 
   if (unit.owner === gameState.playerCountry) {
@@ -11976,7 +11976,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
         aaReduction = Math.max(aaReduction, uDef.aaBlock);
         if (uDef.antiStealth) aaAdv = true;
         if (uDef.stealthBlock) aaStealthBlk = Math.max(aaStealthBlk, uDef.stealthBlock);
-        aaPos.push(hexToPixel(u.q, u.r));
+        aaPos.push(Object.assign(hexToPixel(u.q, u.r), { uid: u.type === 's400' ? u.id : null }));
       }
     }
   }
@@ -18804,7 +18804,7 @@ function buildUnit3D(unit, co) {
   if (uDef.category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) { return buildVintageTank3D(root, anim, team, adv); }
   if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
   if (unit.type === 'aa_nuke') { return buildNukeAA3D(root, anim, team); }
-  if (unit.type === 's400') { return buildS400_3D(root, anim, team); }
+  if (unit.type === 's400') { if (window.S4003D) { if (window.S4003D.tpl) return window.S4003D.build(root, anim, team); window.S4003D.load(); } return buildS400_3D(root, anim, team); }
   if (uDef.category === 'tank') {
     const g = new THREE.Group(); g.scale.setScalar(adv ? 1.18 : 1); const mb = new MB();
     [-5.6, 5.6].forEach(tx => {
@@ -19342,6 +19342,9 @@ function update3DAnimations(dt) {
       const tr = makePuffMesh(_p0.x, _p0.y, _p0.z, 1.3, '#e8ecf2', 0.55);
       animations.push({ type: 'puff3d', x: _p0.x, y: _p0.y, z: _p0.z, vx: 0, vy: 0.12, vz: 0, r: 1.3, p: 0, dur: 28, delay: 0, mesh: tr });
     }
+
+    // S-400 با دیدن حمله موشک‌های خودِ مدل را شلیک می‌کند (پیش از رسیدن هدف)
+    if (a.aa && !a.aaArmed && a.type === 'strike' && !a.sc && t >= 0.05) { a.aaArmed = true; a.aa.forEach(q => { if (q.uid) vis(q.uid).fire = performance.now(); }); }
 
     // AA Interception firing mid-flight directly at airborne strike
     if (a.aa && a.aa.length && !a.aaFired && a.type === 'strike' && kind !== 'bomb' && !a.sc && t >= 0.42 && a.mesh) {
@@ -20184,7 +20187,7 @@ function syncEntities3D(now, dt) {
       if (e0) { unitGroup.remove(e0.group); disposeObject3D(e0.group); delete unitMeshes[u.id]; }
       continue;
     }
-    const sig = `${u.owner}_${u.type}` + ((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
+    const sig = `${u.owner}_${u.type}` + (((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) || (u.type === 's400' && window.S4003D && window.S4003D.tpl)) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
     const targetP = hexToPixel(u.q, u.r);
     let entry = unitMeshes[u.id];
     if (!entry || entry.sig !== sig) {
@@ -20245,6 +20248,11 @@ function syncEntities3D(now, dt) {
     if (ud.launch) {   // THAAD: حرکت ← لانچر بسته؛ توقف ← لانچر باز و آمادهٔ شلیک
       const Ln = ud.launch, tgt = (moving || prep) ? 0 : Ln.open, stp = 0.75 * (SETTINGS.animSpeed || 1) * dt, dl = tgt - Ln.a;
       Ln.a += Math.abs(dl) <= stp ? dl : Math.sign(dl) * stp; Ln.piv.rotation.x = Ln.a;
+    }
+    if (ud.s400) {   // S-400: حرکت ← لوله‌ها جمع؛ توقف ← باز و آماده؛ حمله/رهگیری ← شلیک موشک‌ها
+      const S4 = ud.s400;
+      if (v.fire && v.fire !== S4.lastFire) { S4.lastFire = v.fire; if (!moving && !prep && now - v.fire < 1500) S4.fire(); }
+      S4.update(!moving && !prep, dt / 69, SETTINGS.animSpeed || 1);   // dt این حلقه بر حسب فریم است (≈۶۹ در ثانیه)
     }
     if (ud.spin) ud.spin.rotation.z += 1.6 * dt;
     if (ud.barrel) ud.barrel.position.z = (ud.barrel.userData.baseZ ?? 0) - fk * 1.8;
@@ -41194,6 +41202,120 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 3500); else window.addEventListener('load', () => setTimeout(kick, 3500));
 })();
 </script>
+<script id="s400-mod">
+// ============================================================================
+//  🇷🇺 S-400 — مدل سه‌بعدی models/s400.glb (پشتیبان Base64 برای WebView/file://)
+//  مدل: «S-400 Launcher on MAZ-543 with 5V55R Missiles» از xFORTUNAx (Sketchfab، مجوز CC BY 4.0)؛ سبک‌شده با tools/make-s400.py
+//  انیمیشن Raise: باز شدن (برعکسش: جمع شدن پیش از حرکت). انیمیشن Launch: درِ لوله باز می‌شود و موشک شلیک می‌شود.
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.S4003D = { tpl: null, loading: null, raise: null, shots: [], FOLD: 1.3, SHOT_SPEED: 1.6, SHOT_GAP: 0.4, SHOT_LEN: 5.2 };
+  const K = 24.5 / 13.6;                                // طول خودرو ≈ ۲۴ واحد (هم‌اندازهٔ مدل قبلی)
+  const TUBES = ['c11', 'c12', 'c21', 'c22'];
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', ok, no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_S400) return ok(b64ToArrayBuffer(window.MODEL3D_B64_S400));
+      const s = document.createElement('script'); s.src = 'models/s400-data.js?v=e29a8e49';
+      s.onload = () => window.MODEL3D_B64_S400 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_S400)) : no(new Error('s400-data')); s.onerror = () => no(new Error('s400-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  // مدل اصلی فقط لولهٔ c22 را شلیک می‌کند؛ همان حرکت برای سه لولهٔ دیگر هم ساخته می‌شود
+  function shotClips(scene, launch) {
+    const part = /^(msl|fx_flame|fx_puff|lid)_c22(_fin\d)?(_body)?/;
+    const byPrefix = p => { let hit = null; scene.traverse(o => { if (!hit && o.name.indexOf(p + '_') === 0 && /^\d+$/.test(o.name.slice(p.length + 1))) hit = o; }); return hit; };
+    const src = launch.tracks.filter(t => part.test(t.name));
+    return TUBES.map(tube => {
+      const tracks = [];
+      for (const t of src) {
+        const dot = t.name.lastIndexOf('.'), node = t.name.slice(0, dot), prop = t.name.slice(dot + 1);
+        const from = node.replace(/_\d+$/, ''), to = from.replace('c22', tube);
+        const a = byPrefix(from), b = byPrefix(to); if (!a || !b) continue;
+        const c = t.clone(); c.name = b.name + '.' + prop;
+        if (prop === 'position' && from === 'lid_c22') {      // جای درِ هر لوله فرق دارد
+          const d = [b.position.x - a.position.x, b.position.y - a.position.y, b.position.z - a.position.z];
+          for (let i = 0; i < c.values.length; i++) c.values[i] += d[i % 3];
+        }
+        tracks.push(c);
+      }
+      return new THREE.AnimationClip('Shot_' + tube, -1, tracks);
+    });
+  }
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/s400.glb?v=e29a8e49').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(gltf => {
+        const scene = gltf.scene;
+        scene.traverse(o => {
+          if (!o.isMesh) return;
+          o.geometry.dispose = () => { };                  // قالب مشترک است؛ حذف یگان نباید آن را آزاد کند
+          o.frustumCulled = false; o.castShadow = !/FX_/.test(o.material.name); o.receiveShadow = true;
+          const m = o.material; m.userData._shared = true;
+          if (m.map) { m.color.setScalar(1.2); m.emissive.set(0x10150d); }   // رنگ زیتونیِ مدل روی نقشه تیره دیده می‌شد
+        });
+        T.raise = THREE.AnimationClip.findByName(gltf.animations, 'Raise');
+        T.shots = shotClips(scene, THREE.AnimationClip.findByName(gltf.animations, 'Launch'));
+        const bb = new THREE.Box3().setFromObject(scene);
+        T.off = [-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2];
+        T.tpl = scene; return scene;
+      }).catch(e => { console.error('[s400] model', e); T.loading = null; return null; });
+  };
+  // یک نمونه با کنترل‌کنندهٔ انیمیشن: a=0 جمع، a=1 کاملاً باز
+  T.make = function () {
+    const root = new THREE.Group(), turn = new THREE.Group(), S = new THREE.Group(), inner = T.tpl.clone(true);
+    S.scale.setScalar(K); S.position.set(T.off[0] * K, T.off[1] * K, T.off[2] * K); S.add(inner);
+    turn.rotation.y = Math.PI; turn.add(S); root.add(turn);    // کابین رو به جلوی حرکت (+z)
+    const mixer = new THREE.AnimationMixer(inner), raise = mixer.clipAction(T.raise);
+    raise.play(); raise.paused = true;
+    const shots = T.shots.map(c => { const x = mixer.clipAction(c); x.setLoop(THREE.LoopOnce, 1); x.clampWhenFinished = true; return x; });
+    const L = { a: 0, t: -1, shown: -1, lastFire: 0 };
+    const pose = () => { raise.time = L.a * (T.raise.duration - 0.01); mixer.update(0); };
+    const stopShots = () => { L.t = -1; shots.forEach(x => x.stop()); L.shown = -1; };
+    L.fire = () => { L.a = 1; L.t = 0; shots.forEach(x => x.stop()); };
+    // wantOpen: یگان ایستاده است؛ dt به ثانیه
+    L.update = function (wantOpen, dt, speed) {
+      const goal = wantOpen ? 1 : 0, step = dt * speed / T.FOLD;
+      if (!wantOpen && L.t >= 0) stopShots();
+      if (L.a !== goal) L.a = goal > L.a ? Math.min(goal, L.a + step) : Math.max(goal, L.a - step);
+      if (L.t >= 0) {
+        L.t += dt * speed;
+        shots.forEach((x, i) => {
+          const local = (L.t - i * T.SHOT_GAP) * T.SHOT_SPEED;
+          if (local < 0 || local >= T.SHOT_LEN) { if (x.isRunning() || x.paused) x.stop(); return; }
+          if (!x.paused) { x.reset(); x.setEffectiveWeight(1000); x.play(); x.paused = true; }   // وزن زیاد = بر ژست ایستاده غلبه کند
+          x.time = local;
+        });
+        if (L.t > (shots.length - 1) * T.SHOT_GAP + T.SHOT_LEN / T.SHOT_SPEED) stopShots();
+        raise.time = L.a * (T.raise.duration - 0.01); mixer.update(0);
+      } else if (L.shown !== L.a) { L.shown = L.a; pose(); }
+    };
+    pose();
+    root.userData = { s400: L };
+    return root;
+  };
+  T.build = function (root, anim, team) {
+    const m = T.make(); root.add(m);
+    const mk = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.25, 1.2), new THREE.MeshBasicMaterial({ color: team })); mk.position.set(0, T.mkY || 6.2, T.mkZ || 10.2); root.add(mk);   // نوار رنگ تیم روی کابین
+    anim.s400 = m.userData.s400; root.userData = anim; return root;
+  };
+  // پیش‌نمایش فروشگاه: باز می‌شود، شلیک می‌کند، جمع می‌شود
+  T.makePreview = function () {
+    const m = T.make(), L = m.userData.s400; let last = null, fired = false;
+    m.userData.tick = t => {
+      const dt = last == null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t;
+      const ph = t % 10, open = ph < 8;
+      if (ph < 2) fired = false; else if (open && !fired && L.a >= 1) { fired = true; L.fire(); }
+      L.update(open, dt, 1);
+    };
+    return m;
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2000); else window.addEventListener('load', () => setTimeout(kick, 2000));
+})();
+</script>
 <script id="thaad-mod">
 // ============================================================================
 //  🇺🇸 THAAD — سامانهٔ پدافند ضدموشک/هوایی آمریکا (مدل سه‌بعدی models/thaad.glb؛ پشتیبان Base64 برای WebView/file://)
@@ -44571,6 +44693,7 @@ const PV_MAKE = {
   su57: () => window.SU57.make(true),
   tu160: () => window.TU160.make(true),
   thaad: () => window.THAAD3D.makePreview(),
+  s400: () => window.S4003D.makePreview(),
   h20: () => window.H20GLB.make(true),
   j36: () => window.J36GLB.make(true)
 };
@@ -44610,6 +44733,7 @@ function pvDraw(cv, id, t) {
   if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;
   if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;
   if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;
+  if (id === 's400' && !(window.S4003D && window.S4003D.tpl)) return;
   if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;
   if (id === 'j36' && !(window.J36GLB && window.J36GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
   const it = pvItem(id), r = PV.r, cam = PV.cam;
@@ -44749,8 +44873,8 @@ const SHOP_ITEMS = {
     stats: () => shopStat('💥 قدرت', 150, 160, '') + shopStat('❤️ سلامتی', 230, 300, '') + shopStat('🎯 برد', 80, 90, '', '۸۰ خانه') + shopStat('👻 رادارگریزی', 100, 100, '', 'غیرقابل رهگیری'),
     req: ['🇺🇸 فقط آمریکا', '🎖️ فرودگاه سطح ۳', '💰 ۶٬۵۰۰ سکه', '⚙️ ۵۰۰ چرخ‌دنده', '⛽ ۸۰ سوخت جت / پرواز', '✈️ حداکثر ۳ فروند'],
     where: 'از فرودگاه سطح ۳ (فقط آمریکا) بسازید' },
-  s400: { price: 2800, art: () => S400_SVG, ico: '🎯', name: '🎯 سامانهٔ پدافندی S-400', tag: '🇷🇺 ویژهٔ روسیه',
-    desc: 'سامانهٔ پدافند دوربرد روسی با ۴ کانیستر موشک 48N6، رادار چرخان و شاسی ۸×۸. حملات هوایی و موشکی را (حتی رادارگریز) در شعاع ۱۲ خانه رهگیری می‌کند. فقط برای روسیه.',
+  s400: { price: 2800, live: true, art: () => S400_SVG, ico: '🎯', name: '🎯 سامانهٔ پدافندی S-400', tag: '🇷🇺 ویژهٔ روسیه',
+    desc: 'لانچر دوربرد روسی با ۴ لولهٔ موشک روی خودروی MAZ-543. حملات هوایی و موشکی را (حتی رادارگریز) در شعاع ۱۲ خانه رهگیری می‌کند. پیش از حرکت لوله‌ها جمع می‌شوند و پس از توقف دوباره باز می‌شوند. فقط برای روسیه. مدل سه‌بعدی: xFORTUNAx (CC BY 4.0).',
     stats: () => shopStat('❤️ سلامتی', 230, 300, '') + shopStat('⚔️ حمله', 65, 120, '') + shopStat('🛡️ دفاع', 69, 100, '') + shopStat('📡 پوشش', 12, 14, '', '۱۲ خانه') + shopStat('👣 حرکت', 8, 12, '', '۸ خانه') + shopStat('🎯 برد شلیک', 6, 8, '', '۶ خانه'),
     req: ['🇷🇺 فقط روسیه', '🎖️ پایگاه نظامی سطح ۳', '💰 ۱۰٬۰۰۰ سکه', '⚙️ ۱٬۰۰۰ چرخ‌دنده', '⛽ ۶۰ گازوئیل (ساخت)', '⛽ هر حرکت: ۶۰ گازوئیل'],
     where: 'از پایگاه نظامی سطح ۳ (فقط روسیه) بسازید' },
