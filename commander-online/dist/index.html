@@ -19047,7 +19047,9 @@ function createProjectile3D(a) {
     const sc = isBomber ? 1.55 : 1.18;
     g.scale.set(sc, sc, sc);
     const jb = new MB();
-    if (isBomber && a.b2) {
+    if (isBomber && a.b2 && window.B2GLB && window.B2GLB.tpl) {
+      window.B2GLB.build(g);
+    } else if (isBomber && a.b2) {
       buildB2Model3D(g, jb);
     } else if (isBomber && a.tu160 && window.TU160 && window.TU160.tpl && typeof window.buildTU160Model3D === 'function') {
       window.buildTU160Model3D(g, jb);
@@ -19329,9 +19331,9 @@ function update3DAnimations(dt) {
     }
 
     // 🇨🇳 H-20: مسیر و انیمیشن مخصوص (روشن شدن موتور، برخاستن، جمع شدن چرخ، دریچهٔ بمب)
-    const jetS = a.mesh.userData.j36, h20S = a.mesh.userData.h20 || jetS;   // jetS: انیمیشن J-36
+    const b2S = a.mesh.userData.b2m, jetS = a.mesh.userData.j36 || b2S, h20S = a.mesh.userData.h20 || jetS;   // jetS: انیمیشن J-36 و B-2
     if (h20S) {
-      t = (jetS ? window.J36GLB : window.H20GLB).flight(a, _p0, _p1);
+      t = (b2S ? window.B2GLB : jetS ? window.J36GLB : window.H20GLB).flight(a, _p0, _p1);
       if (heavyFx && h20S.thr > 0.35 && t < 0.2 && Math.random() < 0.55 * (window._fr || 1)) {   // گردوغبار پشت موتورها روی باند
         const dx = a.tx - a.fx, dz = a.ty - a.fy, L = Math.hypot(dx, dz) || 1, side = Math.random() < 0.5 ? -3 : 3;
         const x = _p0.x - dx / L * 16 - dz / L * side, z = _p0.z - dz / L * 16 + dx / L * side;
@@ -41246,6 +41248,172 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 3000); else window.addEventListener('load', () => setTimeout(kick, 3000));
 })();
 </script>
+<script id="b2-mod">
+// ============================================================================
+//  🇺🇸 B-2 Spirit — مدل models/b2.glb (ساخته‌شده با tools/make-b2.py) با انیمیشن پرواز
+//  استارت ۴ موتور ← دویدن روی باند ← برخاستن و جمع شدن چرخ ← باز شدن دو دریچه و رها شدن بمب‌ها ← گردش و خروج
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.B2GLB = { tpl: null, loading: null };
+  const parse = buf => new Promise((ok, no) => { try { new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no); } catch (e) { no(e); } });
+  function fallback() {
+    return new Promise((ok, no) => {
+      if (window.MODEL3D_B64_B2) return ok(b64ToArrayBuffer(window.MODEL3D_B64_B2));
+      const s = document.createElement('script'); s.src = 'models/b2-data.js?v=c1eecc54';
+      s.onload = () => window.MODEL3D_B64_B2 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_B2)) : no(new Error('b2-data')); s.onerror = () => no(new Error('b2-data.js'));
+      document.head.appendChild(s);
+    });
+  }
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/b2.glb?v=c1eecc54').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+      .then(parse).then(scene => {
+        scene.traverse(o => {
+          if (o.geometry) o.geometry.dispose = () => { };
+          if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          const m = o.material; if (m) { m.side = THREE.DoubleSide; m.metalness = 0.25; m.roughness = 0.8; m.userData = m.userData || {}; m.userData._shared = true; if (m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.26); } }
+        });
+        // نرمال‌سازی: دهانهٔ بال ≈ ۲۸ واحد، مرکز روی مبدأ، دماغه +Z
+        const holder = new THREE.Group(); holder.add(scene);
+        let bb = new THREE.Box3().setFromObject(holder); const sz = bb.getSize(new THREE.Vector3()), k = 28 / Math.max(sz.x, 1e-6);
+        scene.scale.setScalar(k); bb = new THREE.Box3().setFromObject(holder); scene.position.sub(bb.getCenter(new THREE.Vector3()));
+        T.tpl = holder; return holder;
+      }).catch(e => { console.error('[b2] model', e); T.loading = null; return null; });
+  };
+  const NOZ = [[-2.45, -0.35, -6.1], [-1.65, -0.35, -6.1], [1.65, -0.35, -6.1], [2.45, -0.35, -6.1]];   // چهار موتور، خروجی‌های تخت روی بال
+  const TIP = 12.3, TIPZ = -8.2, BAY_X = 1.21, BAY_Y = -1.45, BAY_Z = 0.22;
+  const keep = g => { g.dispose = () => { }; return g; };
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  let GEO = null;
+  function geo() {
+    if (GEO) return GEO;
+    const cone = (r, len) => {   // درخشش نرم: از ریشه تا نوک محو می‌شود
+      const g = new THREE.ConeGeometry(r, len, 14, 8, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, -len / 2);
+      const P = g.attributes.position, col = new Float32Array(P.count * 3);
+      for (let i = 0; i < P.count; i++) { const k = Math.pow(clamp(1 + P.getZ(i) / len), 1.8); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return keep(g);
+    };
+    return GEO = {
+      core: cone(0.36, 3.0), plume: cone(0.5, 6.0), trail: cone(0.16, 14), disk: keep(new THREE.CircleGeometry(0.4, 16)), dot: keep(new THREE.SphereGeometry(0.2, 8, 6)),
+      bay: keep(new THREE.BoxGeometry(1.8, 0.75, 4.4)), bomb: keep(new THREE.CylinderGeometry(0.24, 0.24, 1.7, 10).rotateX(Math.PI / 2)),
+      tip: keep(new THREE.ConeGeometry(0.24, 0.6, 10).rotateX(Math.PI / 2)), fin: keep(new THREE.BoxGeometry(0.75, 0.05, 0.36)),
+      strut: keep(new THREE.CylinderGeometry(0.13, 0.13, 1, 8)), wheel: keep(new THREE.CylinderGeometry(0.42, 0.42, 0.26, 14).rotateZ(Math.PI / 2)),
+      axle: keep(new THREE.BoxGeometry(0.16, 0.16, 1.1)), gdoor: keep(new THREE.BoxGeometry(0.08, 0.9, 1.6))
+    };
+  }
+  const glow = (c, vc) => new THREE.MeshBasicMaterial({ color: c, vertexColors: !!vc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const solid = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, metalness: 0.25 });
+
+  T.make = function (preview) {
+    const G = geo(), root = new THREE.Group(), body = T.tpl.clone(true); root.add(body);
+    const doors = [];
+    body.traverse(o => {
+      if (!/^door_\d$/.test(o.name)) return;
+      let mesh = null; o.traverse(q => { if (!mesh && q.isMesh) mesh = q; });
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const b = mesh.geometry.boundingBox; doors.push({ o, s: -Math.sign(b.min.x + b.max.x) || 1 });
+    });
+    // ارابهٔ فرود: [x, ارتفاع لولا, z, تعداد محور]
+    const metal = solid(0x9ca3af), tyre = solid(0x111317), panel = solid(0x39424f);
+    const gears = [[0, -1.1, 5.6, 1], [-3.4, -0.9, -1.2, 2], [3.4, -0.9, -1.2, 2]].map(([x, y, z, axles]) => {
+      const g = new THREE.Group(); g.position.set(x, y, z);
+      const len = y + 3.05, strut = new THREE.Mesh(G.strut, metal); strut.scale.y = len; strut.position.y = -len / 2; g.add(strut);
+      for (let i = 0; i < axles; i++) {
+        const dz = (i - (axles - 1) / 2) * 0.92;
+        for (const sx of [-0.3, 0.3]) { const w = new THREE.Mesh(G.wheel, tyre); w.position.set(sx, -len, dz); g.add(w); }
+      }
+      if (axles > 1) { const a = new THREE.Mesh(G.axle, metal); a.position.y = -len; g.add(a); }
+      const d = new THREE.Mesh(G.gdoor, panel); d.position.set(x < 0 ? -0.72 : 0.72, -0.75, 0); g.add(d);
+      root.add(g); return g;
+    });
+    const eng = NOZ.map((p, n) => {
+      const e = new THREE.Group(); e.position.set(p[0], p[1], p[2]); e.scale.set(1.2, 0.55, 1);
+      const core = new THREE.Mesh(G.core, glow(0x8fd3ff, true)), plume = new THREE.Mesh(G.plume, glow(0xff8a2b, true)), disk = new THREE.Mesh(G.disk, glow(0xffb060));
+      e.add(plume, core, disk); e.visible = false; root.add(e); return { e, core, plume, disk, ph: n * 1.7 };
+    });
+    // دو دریچهٔ بمب با بمب‌ها
+    const bay = new THREE.Group(); bay.visible = false; root.add(bay);
+    const dark = new THREE.MeshBasicMaterial({ color: 0x0b0f14, side: THREE.BackSide }), olive = solid(0x8a9178), band = solid(0xeab308);
+    const bombs = [];
+    for (const side of [-1, 1]) {
+      const h = new THREE.Mesh(G.bay, dark); h.position.set(side * BAY_X, BAY_Y + 0.37, BAY_Z); bay.add(h);
+      for (let i = 0; i < 2; i++) {
+        const b = new THREE.Group(), tube = new THREE.Mesh(G.bomb, olive), tip = new THREE.Mesh(G.tip, band), f1 = new THREE.Mesh(G.fin, olive), f2 = new THREE.Mesh(G.fin, olive);
+        tip.position.z = 1.12; f1.position.z = f2.position.z = -0.7; f2.rotation.z = Math.PI / 2; b.add(tube, tip, f1, f2);
+        const z = BAY_Z + (i ? -1.05 : 1.05); b.position.set(side * BAY_X, BAY_Y + 0.35, z); bay.add(b);
+        bombs.push({ b, z, order: i * 2 + (side > 0 ? 1 : 0) });
+      }
+    }
+    const trails = [-TIP, TIP, -2.05, 2.05].map((x, i) => { const t = new THREE.Mesh(G.trail, glow(0xdbeafe, true)); t.position.set(x, i < 2 ? -0.45 : -0.3, i < 2 ? TIPZ : -8.5); t.visible = false; root.add(t); return t; });
+    const lamp = (c, x, y, z) => { const l = new THREE.Mesh(G.dot, glow(c)); l.position.set(x, y, z); root.add(l); return l; };
+    const lamps = { r: lamp(0xff2d2d, TIP, -0.3, TIPZ), g: lamp(0x22ff66, -TIP, -0.3, TIPZ), s: lamp(0xffffff, 0, 1.7, 2), b: lamp(0xff3b30, 0, -1.65, -3) };
+    const S = { thr: 0, gear: 0, bay: 0, roll: 0, dropped: false };
+    // thr: قدرت موتور · gearUp: جمع‌شدن چرخ · bayOpen: درها · fall: رها شدن بمب‌ها ۰..۱ · vapor: رد بخار
+    S.set = function (thr, gearUp, bayOpen, fall, vapor, time) {
+      S.thr = thr; S.gear = gearUp; S.bay = bayOpen;
+      for (const E of eng) {
+        const f = 0.9 + 0.07 * Math.sin(time * 41 + E.ph) + 0.05 * Math.sin(time * 83 + E.ph), hot = smooth((thr - 0.45) / 0.45);
+        E.e.visible = thr > 0.01;
+        E.disk.material.opacity = clamp(thr * 2) * 0.95; E.disk.scale.setScalar(0.75 + 0.35 * thr);
+        E.core.material.opacity = smooth((thr - 0.15) / 0.5) * 0.9; E.core.scale.set(1, 1, Math.max(0.05, thr) * f);
+        E.plume.material.opacity = hot * 0.6 * f; E.plume.scale.set(1, 1, Math.max(0.05, hot) * f);
+      }
+      const gu = smooth(gearUp);
+      for (const g of gears) { g.visible = gu < 0.98; g.rotation.x = -gu * 1.5; g.scale.setScalar(1 - 0.45 * gu); }
+      const bo = smooth(bayOpen); bay.visible = bo > 0.01;
+      for (const d of doors) d.o.rotation.z = d.s * bo * 1.6;
+      for (const q of bombs) {
+        const d = clamp(fall * 1.75 - q.order * 0.25);                 // یکی‌یکی رها می‌شوند
+        q.b.visible = !S.dropped && d < 0.99;
+        q.b.position.set(q.b.position.x, BAY_Y + 0.35 - d * d * 11, q.z - d * 2.5); q.b.rotation.x = d * 0.7;
+      }
+      for (let i = 0; i < trails.length; i++) { const t = trails[i]; t.visible = vapor > 0.02; t.material.opacity = (i < 2 ? 0.55 : 0.28) * clamp(vapor); t.scale.set(1, 1, 0.3 + 0.7 * clamp(vapor)); }
+      lamps.r.material.opacity = lamps.g.material.opacity = 0.9;
+      lamps.s.material.opacity = (time % 1.2) < 0.1 ? 1 : 0; lamps.b.material.opacity = ((time + 0.6) % 1.2) < 0.1 ? 1 : 0;
+    };
+    S.set(0, 0, 0, 0, 0, 0);
+    root.userData = { b2m: S };
+    if (preview) {   // پیش‌نمایش فروشگاه
+      root.userData.fly = 1;
+      root.userData.tick = t => {
+        const ph = t % 15;
+        const thr = smooth((ph - 0.8) / 3) * (1 - 0.95 * smooth((ph - 13.4) / 1.4));
+        const gear = smooth((ph - 4.4) / 1.8) * (1 - smooth((ph - 12) / 1.6));
+        const open = smooth((ph - 6.6) / 1.2) * (1 - smooth((ph - 10.4) / 1.2));
+        S.set(thr, gear, open, ph < 11.7 ? clamp((ph - 8.2) / 1.8) : 0, smooth((ph - 6) / 1) * (1 - smooth((ph - 11.4) / 1)), t);
+      };
+    }
+    return root;
+  };
+  T.build = function (g) {
+    const m = T.make(false); g.add(m);
+    g.userData.b2m = m.userData.b2m; g.userData.b2Done = true;
+  };
+  T.PRE = 190;                       // زمان روشن شدن موتورها (واحد انیمیشن بازی)
+  T.flight = function (a, p0, p1) {
+    if (!a.b2Prep) { a.b2Prep = true; a.dur = Math.max(a.dur, 270) + T.PRE; a.fireAt = 0.78; }
+    const S = a.mesh.userData.b2m, gy = HEX_HEIGHT + 5.5, cy = HEX_HEIGHT + 66, A = 0.36;
+    const pre = clamp(a.p / T.PRE), v = clamp((a.p - T.PRE) / (a.dur - T.PRE));
+    const dx = a.tx - a.fx, dz = a.fy === a.ty && !dx ? 1 : a.ty - a.fy, L = Math.hypot(dx, dz) || 1;
+    const at = (w, out) => {
+      const s = w < A ? w * w / (A * (2 - A)) : (2 * w - A) / (2 - A), br = smooth((w - 0.82) / 0.18);
+      return out.set(a.fx + dx * s * 1.28 - dz / L * br * br * 30, gy + (cy - gy) * smooth((w - 0.16) / 0.3) + br * 14, a.fy + dz * s * 1.28 + dx / L * br * br * 30);
+    };
+    at(v, p0); at(v + 0.025, p1);
+    if (v <= 0) { p1.set(a.tx, gy, a.ty).sub(p0).setLength(1).add(p0); p0.x += Math.sin(a.p * 1.7) * 0.1 * pre; }
+    const thr = v <= 0 ? 0.25 * smooth(pre * 2.5) + 0.75 * smooth((pre - 0.4) / 0.6) : 1 - 0.3 * smooth((v - 0.45) / 0.2);
+    S.roll = smooth((v - 0.82) / 0.14) * 0.6;
+    S.dropped = !!a.fired;
+    S.set(thr, (v - 0.2) / 0.16, smooth((v - 0.56) / 0.12) * (1 - smooth((v - 0.84) / 0.1)), clamp((v - 0.68) / 0.11),
+      smooth((v - 0.38) / 0.12), performance.now() / 1000);
+    return v;
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2500); else window.addEventListener('load', () => setTimeout(kick, 2500));
+})();
+</script>
 <script id="j36-mod">
 // ============================================================================
 //  🇨🇳 J-36 — جنگندهٔ رادارگریز چین (فقط با خرید از فروشگاه باز می‌شود)
@@ -44909,7 +45077,8 @@ const PV_MAKE = {
   thaad: () => window.THAAD3D.makePreview(),
   s400: () => window.S4003D.makePreview(),
   h20: () => window.H20GLB.make(true),
-  j36: () => window.J36GLB.make(true)
+  j36: () => window.J36GLB.make(true),
+  bomber_b2: () => window.B2GLB.make(true)
 };
 function pvInit() {
   if (PV.r || PV.bad) return !PV.bad;
@@ -44950,6 +45119,7 @@ function pvDraw(cv, id, t) {
   if (id === 's400' && !(window.S4003D && window.S4003D.tpl)) return;
   if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;
   if (id === 'j36' && !(window.J36GLB && window.J36GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
+  if (id === 'bomber_b2' && !(window.B2GLB && window.B2GLB.tpl)) return;
   const it = pvItem(id), r = PV.r, cam = PV.cam;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.25), w = Math.max(2, Math.round(cv.clientWidth * dpr)), h = Math.max(2, Math.round(cv.clientHeight * dpr));
   if (PV.W !== w || PV.H !== h) { r.setSize(w, h, false); PV.W = w; PV.H = h; cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -45082,7 +45252,7 @@ const SHOP_ITEMS = {
     buyMsg: 'مدل سه‌بعدی موشک‌انداز زنجیری پیشرفته خریداری و فعال شد!<br>از همین حالا یگان‌های «توپخانه موشکی پیشرفته» شما با این مدل در میدان ظاهر می‌شوند.',
     desc: 'سامانهٔ موشکی روی شاسی زنجیری سنگین با پاد ۶ لوله‌ای شیب‌دار روی برجک گردان. پس از فعال‌سازی یگان «توپخانه موشکی پیشرفته» تبدیل می‌شود به «موشک‌انداز زنجیری پیشرفته» با قدرت ۹۰، سلامتی ۱۹۰، دفاع ۳۰، حرکت ۷ و برد شلیک ۸ خانه؛ هر شلیک ۶ راکت با قدرت ۱۵ (جمعاً ۹۰).',
     stats: () => shopStat('⚔️ قدرت', 90, 100, '', '۹۰ (۶×۱۵)') + shopStat('❤️ سلامتی', 95, 200, '', '۱۹۰') + shopStat('🛡️ دفاع', 30, 100, '', '۳۰') + shopStat('🎯 برد شلیک', 8, 10, '', '۸ خانه'), where: '' },
-  bomber_b2: { price: 2500, art: () => B2_SVG, ico: '🦇', name: '🦇 بمب‌افکن رادارگریز B-2', tag: '🇺🇸 ویژهٔ آمریکا',
+  bomber_b2: { price: 2500, live: true, art: () => '<img alt="B-2" src="data:image/webp;base64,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">', ico: '🦇', name: '🦇 بمب‌افکن رادارگریز B-2', tag: '🇺🇸 ویژهٔ آمریکا',
     desc: 'بال‌پرندهٔ رادارگریز؛ برد ۸۰ خانه، کاملاً غیرقابل رهگیری توسط پدافند. فقط برای آمریکا؛ از فرودگاه سطح ۳ یا ناو هواپیمابر قابل اعزام است. حداکثر ۳ فروند هم‌زمان.',
     stats: () => shopStat('💥 قدرت', 150, 160, '') + shopStat('❤️ سلامتی', 230, 300, '') + shopStat('🎯 برد', 80, 90, '', '۸۰ خانه') + shopStat('👻 رادارگریزی', 100, 100, '', 'غیرقابل رهگیری'),
     req: ['🇺🇸 فقط آمریکا', '🎖️ فرودگاه سطح ۳', '💰 ۶٬۵۰۰ سکه', '⚙️ ۵۰۰ چرخ‌دنده', '⛽ ۸۰ سوخت جت / پرواز', '✈️ حداکثر ۳ فروند'],
