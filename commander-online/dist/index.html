@@ -8696,6 +8696,11 @@ const AIR_STRIKE_TYPES = {
     cost: { money: 450, gear: 30, energy: 0 }, range: 46, dmg: 93, facDmg: 60,
     desc: 'پهپاد انتحاری دوربرد ایران؛ برد ۴۶ خانه و قدرت ۹۳. رادارگریز نیست و پدافند می‌تواند رهگیری‌اش کند. فقط ایران · پایگاه پهپادی سطح ۲'
   },
+  drone_shahed238: {
+    id: 'drone_shahed238', name: 'پهپاد جت Shahed-238', icon: '🦇', weaponType: 'drone', tier: 3, reqCityLvl: 2, onlyCountry: 'IRN', special: 'shop', stealth: 0.8,
+    cost: { money: 800, gear: 60, energy: 0 }, range: 70, dmg: 150, facDmg: 95,
+    desc: 'پهپاد انتحاری جت و رادارگریز ایران؛ برد ۷۰ خانه، قدرت ۱۵۰ و ۸۰٪ رادارگریزی. فقط ایران · پایگاه پهپادی سطح ۲ · ابتدا از فروشگاه بخرید'
+  },
   // ۲) موشک‌ها
   missile_basic: {
     id: 'missile_basic', name: 'موشک بالستیک معمولی', icon: '☄️', weaponType: 'missile', tier: 1, reqCityLvl: 1,
@@ -8826,6 +8831,7 @@ function baseProdCapEff(fac) {
 function srcWeaponCheck(src, sDef) {
   if (!src || !sDef) return { ok: false, reason: 'مبدأ یا سلاح نامعتبر' };
   if (sDef.id === 'drone_shahed' && src.owner !== 'IRN') return { ok: false, reason: 'Shahed-136 فقط برای ایران است' };
+  if (sDef.id === 'drone_shahed238' && src.owner !== 'IRN') return { ok: false, reason: 'Shahed-238 فقط برای ایران است' };
   const need = strikeNeedsBase(sDef);
   if (need && !(src.kind === 'ship' && (sDef.id === 'bomber_b2' || sDef.id === 'f35' || sDef.id === 'su57' || sDef.id === 'gcap') && src.ship && src.ship.kind === 'carrier') && !(src.kind === 'ship' && sDef.isWarhead && src.ship && src.ship.kind === 'sub') && (src.kind !== 'fac' || src.facType !== need)) {
     return { ok: false, reason: need === 'airport' ? 'جنگنده و بمب‌افکن فقط از «فرودگاه» پرواز می‌کنند' : (need === 'dronebase' ? 'پهپاد فقط از «پایگاه پهپادی» شلیک می‌شود' : 'موشک فقط از «پایگاه موشکی» شلیک می‌شود') };
@@ -12057,7 +12063,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
   const kind = /^missile/.test(sDef.id) ? 'missile' : (/^drone/.test(sDef.id) ? 'drone' : 'jet');
   const dist = hexDistance(sourceCity, targetHex);
   const dur = kind === 'missile' ? Math.min(330, 140 + dist * 8) : kind === 'drone' ? Math.min(340, 160 + dist * 10) : Math.min(300, 130 + dist * 7);
-  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20', b2: sDef.id === 'bomber_b2', shahed: sDef.id === 'drone_shahed', tu160: sDef.id === 'tu160', h20: sDef.id === 'h20', f35: sDef.id === 'f35', su57: sDef.id === 'su57', j36: sDef.id === 'j36', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: (/^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20') ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
+  animations.push({ type: 'strike', kind, isCityAttack: isAttackingCity, isBomberStrike: /^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20', b2: sDef.id === 'bomber_b2', shahed: sDef.id === 'drone_shahed', shahed238: sDef.id === 'drone_shahed238', tu160: sDef.id === 'tu160', h20: sDef.id === 'h20', f35: sDef.id === 'f35', su57: sDef.id === 'su57', j36: sDef.id === 'j36', fx: fromPos.x, fy: fromPos.y, tx: toPos.x, ty: toPos.y, p: 0, dur, delay: delayFrames, big: kind !== 'drone', plane: (/^bomber/.test(sDef.id) || sDef.id === 'tu160' || sDef.id === 'h20') ? 'bomber' : 'fighter', aa: aaPos, onImpact: applyAirImpact });
 }
 
 
@@ -19047,6 +19053,8 @@ function createProjectile3D(a) {
     [0, 1].forEach(k => { const f = new THREE.Mesh(finG, getMat('#94a3b8')); f.position.z = -3.6; f.rotation.z = k * Math.PI / 2; g.add(f); });
     g.userData.flame = flame;
     g.add(body, nose, flame);
+  } else if (a.shahed238 && window.SHAHED238 && window.SHAHED238.tpl) {
+    window.SHAHED238.build(g);
   } else if (a.shahed && window.SHAHED && window.SHAHED.tpl) {
     window.SHAHED.build(g);
   } else if (a.kind === 'drone') {
@@ -19365,6 +19373,7 @@ function update3DAnimations(dt) {
     // 🇨🇳 H-20: مسیر و انیمیشن مخصوص (روشن شدن موتور، برخاستن، جمع شدن چرخ، دریچهٔ بمب)
     const b2S = a.mesh.userData.b2m, jetS = a.mesh.userData.j36 || b2S, pdS = a.mesh.userData.pakda, h20S = pdS || a.mesh.userData.h20 || jetS;   // jetS: انیمیشن J-36 و B-2
     if (a.mesh.userData.shahed) t = window.SHAHED.flight(a, _p0, _p1);
+    if (a.mesh.userData.shahed238) t = window.SHAHED238.flight(a, _p0, _p1);
     if (h20S) {
       t = (pdS ? window.PAKDA : b2S ? window.B2GLB : jetS ? window.J36GLB : window.H20GLB).flight(a, _p0, _p1);
       if (pdS && !a.pdBoom && t > 0.3) { a.pdBoom = true; window.PAKDA.sonic(); }
@@ -19385,7 +19394,7 @@ function update3DAnimations(dt) {
     if (kind === 'jet') a.mesh.rotateZ(pdS ? pdS.roll : jetS ? jetS.roll : Math.sin(a.p * 0.06) * (h20S ? (t > 0.3 ? 0.08 : 0) : 0.35));
 
     // Smoke trail for missiles & jets (skip when heavyFx is off for Android battery/GPU efficiency)
-    if (!a.inf && heavyFx && !h20S && !a.mesh.userData.shahed && Math.random() < Math.min(1, 0.65 * (window._fr || 1)) * (animations.length > 260 ? 260 / animations.length : 1)) {
+    if (!a.inf && heavyFx && !h20S && !a.mesh.userData.shahed && !a.mesh.userData.shahed238 && Math.random() < Math.min(1, 0.65 * (window._fr || 1)) * (animations.length > 260 ? 260 / animations.length : 1)) {
       const tr = makePuffMesh(_p0.x, _p0.y, _p0.z, 1.3, '#e8ecf2', 0.55);
       animations.push({ type: 'puff3d', x: _p0.x, y: _p0.y, z: _p0.z, vx: 0, vy: 0.12, vz: 0, r: 1.3, p: 0, dur: 28, delay: 0, mesh: tr });
     }
@@ -25249,7 +25258,7 @@ function stepAllyWarSupport(cid) {
     const enemyIds = new Set(myEnemies.map(e => e.id).concat(Object.values(gameState.countries).filter(o => !o.eliminated && getRelation(cid, o.id).status === 'WAR').map(o => o.id)));
     for (const c of Object.values(gameState.cities)) {
       if (c.owner !== cid) continue;
-      const weapons = Object.values(AIR_STRIKE_TYPES).filter(w => (w.id !== 'drone_shahed' || c.owner === 'IRN') && c.level >= w.reqCityLvl && me.money >= w.cost.money && me.energy >= (w.cost.energy || 0));
+      const weapons = Object.values(AIR_STRIKE_TYPES).filter(w => w.id !== 'drone_shahed238' && (w.id !== 'drone_shahed' || c.owner === 'IRN') && c.level >= w.reqCityLvl && me.money >= w.cost.money && me.energy >= (w.cost.energy || 0));
       if (!weapons.length) continue;
       const maxR = Math.max(...weapons.map(w => w.range));
       const targets = Object.values(gameState.hexes).filter(h => {
@@ -27094,6 +27103,7 @@ const FUEL_UNIT_COST = {
   drone_basic: { type: 'rocket', amount: 20 },
   drone_adv: { type: 'rocket', amount: 25 },
   drone_ultra: { type: 'rocket', amount: 30 },
+  drone_shahed238: { type: 'rocket', amount: 40 },
   drone_shahed: { type: 'rocket', amount: 30 },
   missile_basic: { type: 'rocket', amount: 20 },
   missile_adv: { type: 'rocket', amount: 30 },
@@ -43022,6 +43032,132 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 1800); else window.addEventListener('load', () => setTimeout(kick, 1800));
 })();
 </script>
+<script id="shahed238-mod">
+// ============================================================================
+//  🇮🇷 Shahed-238 — پهپاد انتحاری جت و رادارگریز ایران (مدل: models/shahed238.glb ، ساخته‌شده با tools/make-shahed238.py)
+//  پرواز: برخاستن از پایگاه پهپادی با بوستر ← روشن شدن موتور جت ← اوج‌گیری تند ← کروز پنهان (محو شدن از رادار) ← چرخش و شیرجهٔ عمودی.
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.SHAHED238 = { tpl: null, loading: null };
+  const K = 20, ZC = 0.165, YC = 0.085;            // طول ≈ ۱۸٫۶ ، دهانهٔ بال ≈ ۱۶٫۶ واحد
+  const TAIL = (-0.3 - ZC) * K;                    // دهانهٔ اگزوز
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const keep = g => { g.dispose = () => { }; return g; };
+  const b64 = () => new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'models/shahed238-data.js?v=1';
+    s.onload = () => window.MODEL3D_B64_SHAHED238 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_SHAHED238)) : no(new Error('shahed238-data')); s.onerror = () => no(new Error('shahed238-data.js'));
+    document.head.appendChild(s);
+  });
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/shahed238.glb?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(b64)
+      .then(buf => new Promise((ok, no) => new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no)))
+      .then(scene => {
+        scene.traverse(o => {
+          if (!o.isMesh) return;
+          o.geometry.dispose = () => { }; o.frustumCulled = false;
+          const m = o.material; m.userData._shared = true; m.side = THREE.DoubleSide; m.metalness = 0.25; m.roughness = 0.6;
+          if (m.map) { m.color.setScalar(1.3); m.emissive.set(0x1b2028); }
+        });
+        return T.tpl = scene;
+      }).catch(e => { console.error('[shahed238] model', e); T.loading = null; return null; });
+  };
+
+  const basic = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  let GEO = null;
+  const geos = () => GEO || (GEO = {
+    tube: keep(new THREE.CylinderGeometry(0.7, 0.7, 6, 10).rotateX(Math.PI / 2)),
+    flame: keep(new THREE.ConeGeometry(0.75, 7, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3.5)),
+    ring: keep(new THREE.TorusGeometry(9, 0.22, 6, 40))
+  });
+  function flame(c1, c2) {
+    const g = new THREE.Group(), o = new THREE.Mesh(geos().flame, basic(c1, 0.8)), i = new THREE.Mesh(geos().flame, basic(c2, 0.95));
+    i.scale.set(0.5, 0.5, 0.6); g.add(o, i); return g;
+  }
+  // مدل + شعلهٔ جت (مشترک بین حمله و پیش‌نمایش فروشگاه)
+  function craft() {
+    const body = new THREE.Group(), S = new THREE.Group(), inner = T.tpl.clone(true);
+    S.scale.setScalar(K); S.position.set(0, -YC * K, -ZC * K); S.add(inner); body.add(S);
+    const jet = flame(0x3b82f6, 0xffe0b0); jet.position.set(0, -0.05, TAIL); body.add(jet);
+    return { body, inner, jet };
+  }
+  T.make = function () {
+    const root = new THREE.Group(), c = craft(); root.add(c.body); c.body.position.y = 6;
+    root.userData = { flame: c.jet, fly: 1 }; return root;
+  };
+  T.build = function (g) {
+    const c = craft(), mats = [];
+    c.inner.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); delete o.material.userData._shared; o.material.transparent = true; mats.push(o.material); });
+    // بوستر برخاست زیر شکم
+    const booster = new THREE.Group(), tube = new THREE.Mesh(geos().tube, new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.6 })), bf = flame(0xff7a1a, 0xfff1c2);
+    bf.position.z = -3; booster.add(tube, bf); booster.position.set(0, -2.4, -4); c.body.add(booster);
+    // حلقهٔ «پنهان‌کاری»: لحظهٔ محو شدن از رادار
+    const ring = new THREE.Mesh(geos().ring, basic(0x22d3ee, 0)); c.body.add(ring);
+    c.body.scale.setScalar(1.25); g.add(c.body);
+    g.userData.shahed238 = { body: c.body, jet: c.jet, mats, booster, bf, ring };
+  };
+  function puff(x, y, z, r, color, op, dur) {
+    if (animations.length > 300) return;
+    const m = makePuffMesh(x, y, z, r, color, op);
+    animations.push({ type: 'puff3d', x, y, z, vx: (Math.random() - 0.5) * 0.3, vy: 0.08, vz: (Math.random() - 0.5) * 0.3, r, p: 0, dur, delay: 0, mesh: m });
+  }
+
+  // مسیر: v از ۰ تا ۱ ؛ ۰٫۱ اول روی محوطهٔ پایگاه
+  T.flight = function (a, p0, p1) {
+    const S = a.mesh.userData.shahed238;
+    if (!a.shPrep) { a.shPrep = true; a.dur = Math.max(a.dur, 200) + 90; }
+    const v = clamp(a.p / a.dur), w = clamp((v - 0.1) / 0.9);
+    const dx = a.tx - a.fx, dz = a.ty - a.fy, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+    const y0 = HEX_HEIGHT + 10, cy = HEX_HEIGHT + 66, end = HEX_HEIGHT + 3, A = 0.3, C = 0.24, D = 0.8;
+    const sOf = q => q < A ? q * q / (A * (2 - A)) : (2 * q - A) / (2 - A);
+    const at = (s, out) => {
+      let y;
+      if (s < C) { const u = 1 - s / C; y = y0 + (cy - y0) * (1 - u * u); }
+      else if (s < D) y = cy;
+      else { const d = (s - D) / (1 - D); y = cy + Math.sin(clamp(d * 2.5) * Math.PI) * 9 - (cy - end) * d * d * d; }
+      // مانور فرار از رادار: زیگزاگ
+      const side = Math.sin((s - C) / (D - C) * Math.PI * 3) * 7 * smooth((s - C) / 0.12) * smooth((D - s) / 0.12);
+      return out.set(a.fx + dx * s - uz * side, y, a.fy + dz * s + ux * side);
+    };
+    const s = sOf(w), h = 0.006;
+    at(s, p0);
+    if (s < C * 0.9) {
+      const pitch = 0.3 + 0.35 * Math.sin(clamp(s / (C * 0.9)) * Math.PI);
+      const k = smooth((s / (C * 0.9) - 0.6) / 0.4), q = at(Math.min(1, s + h), new THREE.Vector3()).sub(p0).normalize();
+      p1.set(ux * Math.cos(pitch), Math.sin(pitch), uz * Math.cos(pitch)).lerp(q, k).normalize().add(p0);
+    } else if (s > 1 - h) at(s - h, p1).sub(p0).negate().add(p0);
+    else at(s + h, p1);
+
+    // موتور جت: روشن شدن، پس‌سوز در اوج‌گیری و شیرجه
+    const spool = smooth(v / 0.1), boostFx = v < 0.3 || s > D, fl = (0.85 + Math.random() * 0.3) * spool;
+    S.jet.scale.set(fl, fl, fl * (boostFx ? 1.5 : 0.9));
+    // بوستر
+    const fire = v > 0.07 && v < 0.24, d = clamp((v - 0.24) / 0.13);
+    S.bf.visible = fire; S.bf.scale.set(1, 1, 0.9 + Math.random() * 0.5);
+    S.booster.visible = v < 0.37;
+    S.booster.position.set(0, -2.4 - 24 * d * d, -4 - 16 * d); S.booster.rotation.x = d * 4;
+    // رادارگریزی: در کروز نیمه‌محو می‌شود
+    const hide = smooth((s - C) / 0.08) * smooth((D - s) / 0.08), op = 1 - hide * (0.55 + 0.08 * Math.sin(a.p * 0.5));
+    for (const m of S.mats) m.opacity = op;
+    const rk = clamp((s - C) / 0.14);
+    S.ring.material.opacity = rk > 0 && rk < 1 ? 0.8 * (1 - rk) : 0; S.ring.scale.setScalar(0.3 + rk * 1.4);
+    // غلت: کج شدن در زیگزاگ و یک دور کامل پیش از شیرجه
+    const bank = s > C && s < D ? Math.cos((s - C) / (D - C) * Math.PI * 3) * 0.5 * smooth((s - C) / 0.12) * smooth((D - s) / 0.12) : 0;
+    S.body.rotation.z = bank + smooth((s - D) / 0.12) * Math.PI * 2;
+
+    if (typeof SETTINGS === 'undefined' || SETTINGS.heavyFx !== false) {
+      const f = Math.min(1, window._fr || 1);
+      if (fire && Math.random() < 0.9 * f) puff(p0.x - ux * 12, p0.y - 4, p0.z - uz * 12, 2.8, Math.random() < 0.3 ? '#fdba74' : '#d6d3d1', 0.7, 46);
+      else if (s > C * 0.8 && Math.random() < (s > D ? 0.8 : 0.3 * (1 - hide * 0.7)) * f) puff(p0.x - ux * 12, p0.y, p0.z - uz * 12, s > D ? 1.3 : 0.7, s > D ? '#fb923c' : '#cbd5e1', 0.4, 26);
+    }
+    return v;
+  };
+  const kick = () => { try { T.load(); } catch (e) { console.error('[shahed238]', e); } };
+  if (document.readyState === 'complete') setTimeout(kick, 1800); else window.addEventListener('load', () => setTimeout(kick, 1800));
+})();
+</script>
 <script id="s400-mod">
 // ============================================================================
 //  🇷🇺 S-400 — مدل سه‌بعدی models/s400.glb (پشتیبان Base64 برای WebView/file://)
@@ -46519,6 +46655,7 @@ const PV_MAKE = {
   h20: () => window.H20GLB.make(true),
   pakda: () => window.PAKDA.make(true),
   j36: () => window.J36GLB.make(true),
+  drone_shahed238: () => window.SHAHED238.make(),
   gcap: () => window.GCAPJET.make(true),
   bomber_b2: () => window.B2GLB.make(true)
 };
@@ -46556,6 +46693,7 @@ function pvItem(id) {
 }
 function pvDraw(cv, id, t) {
   if (id === 'su57' && !(window.SU57 && window.SU57.tpl)) return;
+  if (id === 'drone_shahed238' && !(window.SHAHED238 && window.SHAHED238.tpl)) return;
   if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;
   if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;
   if (id === 's400' && !(window.S4003D && window.S4003D.tpl)) return;
@@ -46746,6 +46884,11 @@ const SHOP_ITEMS = {
     stats: () => shopStat('💥 قدرت', 120, 160, '') + shopStat('🏭 قدرت علیه تأسیسات', 55, 160, '') + shopStat('❤️ سلامتی', 140, 300, '') + shopStat('🎯 برد پرواز', 67, 100, '', '۶۷ خانه') + shopStat('👻 رادارگریزی', 75, 100, '', '۷۵٪'),
     req: ['🇬🇧🇮🇹🇯🇵 بریتانیا، ایتالیا، ژاپن', '🎖️ فرودگاه سطح ۳', '🛳️ ناو هواپیمابر', '💰 ۵۰۰ پول', '⚡ ۵۵ انرژی', '⛽ ۵۵ سوخت جت'],
     where: 'از فرودگاه سطح ۳ (بریتانیا، ایتالیا، ژاپن) بسازید' },
+  drone_shahed238: { price: 2000, live: true, art: () => '<img alt="Shahed-238" src="data:image/webp;base64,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">', name: '🦇 پهپاد جت Shahed-238', tag: '🆕 جدید',
+    desc: 'پهپاد انتحاری جت ایران؛ قدرت ۱۵۰، برد ۷۰ خانه و ۸۰٪ رادارگریزی. در پایگاه پهپادی ساخته و از همان‌جا پرتاب می‌شود.',
+    stats: () => shopStat('💥 قدرت', 150, 160, '') + shopStat('🏭 قدرت علیه تأسیسات', 95, 160, '') + shopStat('🎯 برد پرواز', 70, 100, '', '۷۰ خانه') + shopStat('👻 رادارگریزی', 80, 100, '', '۸۰٪'),
+    req: ['🇮🇷 ایران', '🛰️ پایگاه پهپادی سطح ۲', '💰 ۸۰۰ پول', '⚙️ ۶۰ تجهیزات', '⛽ ۴۰ سوخت موشک'],
+    where: 'در پایگاه پهپادی سطح ۲ ایران بسازید' },
   sub_nuke: { price: 3200, art: () => SUB_SVG, name: '🔱 زیردریایی هسته‌ای', tag: '🌊 جدید',
     desc: 'پرتاب‌گر پنهان کلاهک‌های هسته‌ای. با کلیک روی آن، کلاهک‌های موجود برای شلیک نمایش داده می‌شود و برد شلیک همان برد کلاهک است. سوخت از ذخیرهٔ اورانیوم.',
     stats: () => shopStat('❤️ سلامتی', 280, 300, '') + shopStat('👣 حرکت', 12, 14, '', '۱۲ خانه') + shopStat('🎯 اژدر', 8, 12, '', '۸ خانه') + shopStat('☢️ مصرف حرکت', 3, 4, '', '۳ اورانیوم'),
@@ -46759,12 +46902,13 @@ const SHOP_META = {
   s400: { c: 'RUS', t: 'def', r: 'epic' }, su57: { c: 'RUS', t: 'air', r: 'epic' }, tu160: { c: 'RUS', t: 'air', r: 'legend' },
   pakda: { c: 'RUS', t: 'air', r: 'legend' },
   gcap: { c: 'GCP', t: 'air', r: 'legend' },
+  drone_shahed238: { c: 'IRN', t: 'air', r: 'epic' },
   h20: { c: 'CHN', t: 'air', r: 'legend' }, j36: { c: 'CHN', t: 'air', r: 'epic' }
 };
 const SHOP_TYPES = { air: '✈️ هوایی', def: '🛡️ پدافند', land: '🪖 زمینی', sea: '🌊 دریایی', nuke: '☢️ هسته‌ای' };
-const SHOP_CNT = { ALL: ['🌍', 'عمومی'], RUS: ['🇷🇺', 'روسیه'], USA: ['🇺🇸', 'آمریکا'], CHN: ['🇨🇳', 'چین'], GCP: ['🇬🇧🇮🇹🇯🇵', 'GCAP'] };
+const SHOP_CNT = { ALL: ['🌍', 'عمومی'], RUS: ['🇷🇺', 'روسیه'], USA: ['🇺🇸', 'آمریکا'], CHN: ['🇨🇳', 'چین'], GCP: ['🇬🇧🇮🇹🇯🇵', 'GCAP'], IRN: ['🇮🇷', 'ایران'] };
 const SHOP_RAR = { legend: '👑 افسانه‌ای', epic: '💎 حماسی', rare: '⭐ نادر' };
-const SHOP_UNITS = ['pakda', 'tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36', 'gcap', 'hq9'];
+const SHOP_UNITS = ['pakda', 'tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36', 'gcap', 'hq9', 'drone_shahed238'];
 let shopCountry = 'all', shopType = 'all', shopSort = 'def', shopAnim = true; const shopOpen = new Set();
 function shopKpis(it) {
   const t = document.createElement('div'); t.innerHTML = it.stats(); const out = [];
@@ -46787,7 +46931,7 @@ function unitCard(id, idx) {
 }
 function unitsTab() {
   const total = SHOP_UNITS.length, have = SHOP_UNITS.filter(i => P.owned[i]).length;
-  const cnts = ['all', 'RUS', 'USA', 'CHN', 'GCP', 'ALL'], types = ['all', 'air', 'def', 'sea', 'nuke'];
+  const cnts = ['all', 'IRN', 'RUS', 'USA', 'CHN', 'GCP', 'ALL'], types = ['all', 'air', 'def', 'sea', 'nuke'];
   const cntOf = c => SHOP_UNITS.filter(i => c === 'all' || SHOP_META[i].c === c).length;
   let ids = SHOP_UNITS.filter(i => (shopCountry === 'all' || SHOP_META[i].c === shopCountry) && (shopType === 'all' || SHOP_META[i].t === shopType));
   if (shopSort === 'asc') ids.sort((a, b) => SHOP_ITEMS[a].price - SHOP_ITEMS[b].price); else if (shopSort === 'desc') ids.sort((a, b) => SHOP_ITEMS[b].price - SHOP_ITEMS[a].price);
