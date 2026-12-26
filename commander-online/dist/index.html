@@ -8621,6 +8621,11 @@ const LAND_UNIT_TYPES = {
     cost: { money: 10000, gear: 1000 }, moveEnergy: 22, moveRange: 8, attackRange: 6, aaRadius: 12, aaBlock: 0.92, antiStealth: true,
     maxHp: 230, atk: 65, def: 69, desc: 'سامانهٔ پدافند دوربردِ روسی؛ رهگیری ۹۲٪ حملات هوایی و موشکی (حتی رادارگریز) در شعاع ۱۲ خانه. فقط روسیه · پایگاه نظامی سطح ۳ + خرید از فروشگاه · سوخت ساخت و حرکت: ۶۰ گازوئیل'
   },
+  hq9: {
+    id: 'hq9', name: 'سامانهٔ پدافندی HQ-9B', icon: '🐉', category: 'aa', tier: 3, reqCityLvl: 3, special: 'shop', onlyCountry: 'CHN',
+    cost: { money: 10000, gear: 1000 }, moveEnergy: 22, moveRange: 6, attackRange: 4, aaRadius: 12, aaBlock: 0.92, antiStealth: true,
+    maxHp: 250, atk: 70, def: 76, desc: 'سامانهٔ پدافند فوق‌پیشرفتهٔ چین؛ رهگیری ۹۲٪ حملات هوایی و موشکی (حتی رادارگریز) در شعاع ۱۲ خانه. فقط چین · پایگاه نظامی سطح ۳ + خرید از فروشگاه · سوخت ساخت و حرکت: ۶۰ گازوئیل'
+  },
   thaad: {
     id: 'thaad', name: 'سامانهٔ پدافندی THAAD', icon: '🛰️', category: 'aa', tier: 3, reqCityLvl: 3, special: 'shop', onlyCountry: 'USA',
     cost: { money: 9000, gear: 900 }, moveEnergy: 20, moveRange: 8, attackRange: 60, aaRadius: 13, aaBlock: 0.85, stealthBlock: 0.7, antiStealth: true,
@@ -11284,7 +11289,7 @@ function moveUnitToHex(unit, targetHex) {
   unit.moved = unit.movesUsed >= (uDef.maxMoves || 1);
   targetHex.unitId = unit.id;
 
-  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' || unit.type === 's400' ? 1350 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
+  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' || unit.type === 's400' ? 1350 / SETTINGS.animSpeed : unit.type === 'hq9' ? 2250 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
   if (unit.owner === gameState.playerCountry) GameAudio.playUnitMove(uDef.category);
 
   if (unit.owner === gameState.playerCountry) {
@@ -11976,7 +11981,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
         aaReduction = Math.max(aaReduction, uDef.aaBlock);
         if (uDef.antiStealth) aaAdv = true;
         if (uDef.stealthBlock) aaStealthBlk = Math.max(aaStealthBlk, uDef.stealthBlock);
-        aaPos.push(Object.assign(hexToPixel(u.q, u.r), { uid: u.type === 's400' ? u.id : null }));
+        aaPos.push(Object.assign(hexToPixel(u.q, u.r), { uid: u.type === 's400' || u.type === 'hq9' ? u.id : null }));
       }
     }
   }
@@ -18802,8 +18807,9 @@ function buildUnit3D(unit, co) {
   if (unit.type === 'tank_nuke') { return buildNukeTank3D(root, anim, team); }
   if (unit.type === 'thaad' && window.THAAD3D) { if (window.THAAD3D.tpl) return window.THAAD3D.build(root, anim, team); window.THAAD3D.load(); }
   if (uDef.category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) { return buildVintageTank3D(root, anim, team, adv); }
-  if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
+  if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && unit.type !== 'hq9' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
   if (unit.type === 'aa_nuke') { return buildNukeAA3D(root, anim, team); }
+  if (unit.type === 'hq9') { if (window.HQ93D) { if (window.HQ93D.tpl) return window.HQ93D.build(root, anim, team); window.HQ93D.load(); } return buildS400_3D(root, anim, team); }
   if (unit.type === 's400') { if (window.S4003D) { if (window.S4003D.tpl) return window.S4003D.build(root, anim, team); window.S4003D.load(); } return buildS400_3D(root, anim, team); }
   if (uDef.category === 'tank') {
     const g = new THREE.Group(); g.scale.setScalar(adv ? 1.18 : 1); const mb = new MB();
@@ -20209,7 +20215,7 @@ function syncEntities3D(now, dt) {
       if (e0) { unitGroup.remove(e0.group); disposeObject3D(e0.group); delete unitMeshes[u.id]; }
       continue;
     }
-    const sig = `${u.owner}_${u.type}` + (((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) || (u.type === 's400' && window.S4003D && window.S4003D.tpl)) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
+    const sig = `${u.owner}_${u.type}` + (((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) || (u.type === 's400' && window.S4003D && window.S4003D.tpl) || (u.type === 'hq9' && window.HQ93D && window.HQ93D.tpl)) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
     const targetP = hexToPixel(u.q, u.r);
     let entry = unitMeshes[u.id];
     if (!entry || entry.sig !== sig) {
@@ -27051,6 +27057,7 @@ const FUEL_UNIT_COST = {
   tank_nuke: { type: 'uranium', amount: 2 },
   aa_nuke: { type: 'uranium', amount: 3 },
   s400: { type: 'diesel', amount: 60 },
+  hq9: { type: 'diesel', amount: 60 },
   thaad: { type: 'diesel', amount: 60 },
   sub_nuke: { type: 'uranium', amount: 3 },
   arty_basic: { type: 'benzine', amount: 10 },
@@ -37408,7 +37415,7 @@ function w3RenderNeutral() {
     });
     hook('buildUnit3D', (unit, co) => {
       if (!C3D.items.length) return null;
-      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400' || unit.type === 'thaad') return null;
+      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400' || unit.type === 'thaad' || unit.type === 'hq9') return null;
       const r = resolve(['unit:' + unit.type, 'unit:' + uDef.category], uDef.tier === 2 ? 2 : 1, unit.id);
       return r ? buildUnitCustom(unit, co, r, uDef) : null;
     });
@@ -42307,6 +42314,174 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 1500); else window.addEventListener('load', () => setTimeout(kick, 1500));
 })();
 </script>
+<script id="hq9-mod">
+// ============================================================================
+//  🇨🇳 HQ-9B — سامانهٔ پدافند دوربرد چین (مدل: models/hq9.glb ، ساخته‌شده با tools/make-hq9.py)
+//  باز شدن: جک‌ها پایین ← لانچر ۵ لوله‌ای با بازوی هیدرولیک عمود می‌شود ← چراغ‌ها. پیش از حرکت برعکس.
+//  شلیک: درپوش لوله می‌پرد ← پرتاب سرد ← روشن شدن موتور ← چرخش به سمت هدف با رد دود.
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.HQ93D = { tpl: null, loading: null, FOLD: 2.2, GAP: 0.55, LIFE: 3.2 };
+  const K = 21.5;                                   // طول خودرو ≈ ۲۴ واحد (هم‌اندازهٔ S-400)
+  const HINGE = [0, 0.19, -0.5], SLIDE = 0.12;
+  const AXES = [[0.26, -0.118], [0.26, 0], [0.26, 0.12], [0.342, -0.056], [0.342, 0.056]];   // (y, x) لوله‌ها در حالت خوابیده
+  const ORDER = [3, 4, 0, 2];                       // ترتیب شلیک رگبار
+  const keep = g => { g.dispose = () => { }; return g; };
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const b64 = () => new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'models/hq9-data.js?v=1';
+    s.onload = () => window.MODEL3D_B64_HQ9 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_HQ9)) : no(new Error('hq9-data')); s.onerror = () => no(new Error('hq9-data.js'));
+    document.head.appendChild(s);
+  });
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/hq9.glb?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(b64)
+      .then(buf => new Promise((ok, no) => new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no)))
+      .then(scene => {
+        scene.traverse(o => {
+          if (!o.isMesh) return;
+          o.geometry.dispose = () => { }; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
+          const m = o.material; m.userData._shared = true; m.side = THREE.DoubleSide; m.metalness = 0.15; m.roughness = 0.85;
+          if (m.map) { m.color.setScalar(1.2); m.emissive.set(0x10150d); }
+        });
+        return T.tpl = scene;
+      }).catch(e => { console.error('[hq9] model', e); T.loading = null; return null; });
+  };
+
+  const basic = (c, o, add) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+  let GEO = null;
+  const geos = () => GEO || (GEO = {
+    body: keep(new THREE.CylinderGeometry(0.036, 0.036, 0.46, 12)), nose: keep(new THREE.ConeGeometry(0.036, 0.14, 12)),
+    fin: keep(new THREE.BoxGeometry(0.15, 0.07, 0.006)), flame: keep(new THREE.ConeGeometry(0.05, 0.42, 12, 1, true).rotateX(Math.PI).translate(0, -0.21, 0)),
+    puff: keep(new THREE.IcosahedronGeometry(1, 1)), disc: keep(new THREE.CircleGeometry(0.045, 18).rotateX(-Math.PI / 2)), lamp: keep(new THREE.SphereGeometry(0.014, 8, 6))
+  });
+  function missile() {
+    const g = geos(), m = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xe8ecef, roughness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.7 });
+    const b = new THREE.Mesh(g.body, white), n = new THREE.Mesh(g.nose, dark); n.position.y = 0.3;
+    const f1 = new THREE.Mesh(g.fin, dark), f2 = f1.clone(); f1.position.y = f2.position.y = -0.18; f2.rotation.y = Math.PI / 2;
+    const outer = new THREE.Mesh(g.flame, basic(0xff6a1f, 0.85, true)), core = new THREE.Mesh(g.flame, basic(0xfff3c4, 0.95, true));
+    outer.position.y = core.position.y = -0.23; core.scale.set(0.5, 0.6, 0.5);
+    m.add(b, n, f1, f2, outer, core); m.userData = { outer, core }; return m;
+  }
+  // مسیر موشک نسبت به دهانهٔ لوله (واحد مدل): پرتاب سرد، سپس شتاب و خم شدن رو به جلو
+  const EJ = 0.55;
+  function path(t) {
+    if (t < EJ) { const u = t / EJ; return { y: -0.2 + 0.75 * (1 - (1 - u) * (1 - u)), z: 0, tilt: 0 }; }
+    let y = 0.55, z = 0, tilt = 0; const tau = t - EJ, n = 24, h = tau / n;
+    for (let i = 0; i < n; i++) { const s = (i + 0.5) * h; tilt = 1.25 * smooth(s / 1.5); const v = 0.25 + 5.5 * s; y += Math.cos(tilt) * v * h; z += Math.sin(tilt) * v * h; }
+    return { y, z, tilt: 1.25 * smooth(tau / 1.5) };
+  }
+
+  // a=0 جمع (حرکت)، a=1 لانچر عمود و آماده
+  T.make = function () {
+    const g = geos(), root = new THREE.Group(), S = new THREE.Group(), inner = T.tpl.clone(true);
+    S.scale.setScalar(K); S.add(inner); root.add(S);
+    const find = n => inner.getObjectByName(n);
+    const rack = new THREE.Group(); rack.position.set(...HINGE); inner.add(rack);
+    const launcher = find('launcher'); launcher.position.set(0, 0, 0); rack.add(launcher);
+    const lids = AXES.map((_, i) => { const l = find('lid_' + i); l.position.set(0, 0, 0); rack.add(l); return l; });
+    const jacks = [0, 1, 2, 3].map(i => { const j = find('jack_' + i); j.userData.y0 = j.position.y; return j; });
+    // دهانهٔ تاریک لوله‌ها پس از پریدن درپوش
+    const holes = AXES.map(([ay, ax]) => { const d = new THREE.Mesh(g.disc, new THREE.MeshBasicMaterial({ color: 0x07090b })); d.rotation.x = Math.PI / 2; d.position.set(ax, ay - HINGE[1], 0.612); d.visible = false; rack.add(d); return d; });
+    // بازوی هیدرولیک (سیلندر + میله)
+    const rodGeo = keep(new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0));
+    const rams = [-0.09, 0.09].map(x => {
+      const cyl = new THREE.Mesh(rodGeo, new THREE.MeshStandardMaterial({ color: 0x55663a, roughness: 0.7 })), rod = new THREE.Mesh(rodGeo, new THREE.MeshStandardMaterial({ color: 0xc3cad2, roughness: 0.35, metalness: 0.4 }));
+      inner.add(cyl, rod); return { x, cyl, rod };
+    });
+    const lamps = [-0.065, 0.065].map(x => { const l = new THREE.Mesh(g.lamp, basic(0xff2a2a, 0)); l.position.set(x, 0.325, 0.47); l.scale.setScalar(1.6); inner.add(l); return l; });
+    const L = { a: 0, t: -1, shown: -1, lastFire: 0, shots: [] };
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3();
+    function pose(clock) {
+      const jk = smooth(L.a / 0.28), up = smooth((L.a - 0.2) / 0.8);
+      jacks.forEach(j => { j.position.y = j.userData.y0 + (1 - jk) * 0.032; });
+      rack.rotation.x = -up * Math.PI / 2; rack.position.set(HINGE[0], HINGE[1] - SLIDE * smooth((up - 0.45) / 0.55), HINGE[2]);
+      rack.updateMatrix();
+      for (const r of rams) {
+        A.set(r.x, 0.165, -0.2); B.set(r.x, 0, 0.3).applyMatrix4(rack.matrix);   // پایه روی شاسی ← زیر لانچر
+        D.subVectors(B, A); const len = D.length(); D.normalize();
+        for (const [m, rad, f] of [[r.cyl, 0.017, 0.58], [r.rod, 0.01, 1]]) { m.position.copy(A); m.quaternion.setFromUnitVectors(UP, D); m.scale.set(rad, len * f, rad); m.visible = L.a > 0.22; }
+      }
+      const ready = L.a >= 1;
+      lamps.forEach((l, i) => { l.material.opacity = (ready || (L.a > 0 && L.a < 1)) && ((clock * (ready ? 1.2 : 4) + i * 0.5) % 1) < 0.45 ? 1 : 0; });
+    }
+    function clear() {
+      for (const s of L.shots) { S.remove(s.g); s.g.traverse(o => { if (o.material) o.material.dispose(); }); }
+      L.shots = []; L.t = -1; lids.forEach(l => { l.visible = true; l.position.set(0, 0, 0); }); holes.forEach(h => h.visible = false);
+    }
+    function addShot(n) {
+      const tube = ORDER[n], [ay, ax] = AXES[tube], grp = new THREE.Group(), m = missile(); grp.add(m);
+      const smoke = []; for (let i = 0; i < 22; i++) { const p = new THREE.Mesh(g.puff, basic(0xd8d5cf, 0)); grp.add(p); smoke.push(p); }
+      const gas = []; for (let i = 0; i < 9; i++) { const p = new THREE.Mesh(g.puff, basic(0xbdb6aa, 0)); grp.add(p); gas.push(p); }
+      const flash = new THREE.Mesh(g.puff, basic(0xffa53a, 0, true)); grp.add(flash);
+      grp.position.set(ax, HINGE[1] + 0.65 - SLIDE, HINGE[2] - (ay - HINGE[1])); S.add(grp);
+      return { n, tube, g: grp, m, smoke, gas, flash };
+    }
+    function drawShot(s, t) {
+      s.g.visible = t >= 0; if (t < 0) return;
+      // درپوش
+      const lid = lids[s.tube]; holes[s.tube].visible = true; lid.visible = t < 0.5;
+      lid.position.set((s.tube - 2) * 0.12 * t, -0.25 * t, t * 1.3);
+      const P = path(t);
+      s.m.visible = t > 0.08 && t < 2.3; s.m.position.set(0, P.y, P.z); s.m.rotation.x = P.tilt;
+      const lit = t >= EJ, flick = 0.85 + 0.15 * Math.sin(t * 70);
+      s.m.userData.outer.visible = s.m.userData.core.visible = lit;
+      s.m.userData.outer.scale.set(flick, (0.5 + clamp((t - EJ) * 2)) * flick, flick);
+      // فلاش روشن شدن موتور
+      const fl = (t - EJ) / 0.28; s.flash.material.opacity = fl > 0 && fl < 1 ? 0.95 * (1 - fl) : 0; s.flash.position.set(0, 0.4, 0); s.flash.scale.setScalar(0.06 + 0.22 * clamp(fl));
+      // گاز پرتاب سرد دور دهانه
+      s.gas.forEach((p, i) => {
+        const u = t / 1.1, an = i * 2.4;
+        p.material.opacity = u < 1 ? 0.75 * (1 - u) : 0; p.position.set(Math.cos(an) * u * 0.22, 0.03 + (i % 3) * 0.06 * u, Math.sin(an) * u * 0.22); p.scale.setScalar(0.03 + 0.09 * u);
+      });
+      // رد دود پشت موشک
+      s.smoke.forEach((p, i) => {
+        const born = EJ + i * 0.065, age = t - born;
+        if (age < 0 || born > 2.0) { p.material.opacity = 0; return; }
+        const q = path(born), u = age / 1.5;
+        p.material.opacity = 0.7 * clamp(1 - u) * clamp(age * 12);
+        p.position.set(Math.sin(i * 7.3) * 0.05 * u, q.y - 0.3 * Math.cos(q.tilt) + u * 0.08, q.z - 0.3 * Math.sin(q.tilt) + Math.cos(i * 5.1) * 0.05 * u);
+        p.scale.setScalar(0.035 + 0.11 * u + (i < 3 ? 0.08 * u : 0));
+      });
+    }
+    L.fire = () => { L.a = 1; clear(); L.t = 0; L.shots = ORDER.map((_, n) => addShot(n)); };
+    // wantOpen: یگان ایستاده است؛ dt به ثانیه
+    L.update = function (wantOpen, dt, speed) {
+      const goal = wantOpen ? 1 : 0, step = dt * speed / T.FOLD;
+      if (!wantOpen && L.t >= 0) clear();
+      if (L.a !== goal) L.a = goal > L.a ? Math.min(goal, L.a + step) : Math.max(goal, L.a - step);
+      pose(performance.now() / 1000);
+      if (L.t >= 0) {
+        L.t += dt * speed;
+        L.shots.forEach(s => drawShot(s, L.t - s.n * T.GAP));
+        if (L.t > (ORDER.length - 1) * T.GAP + T.LIFE) clear();   // بارگیری دوباره
+      }
+    };
+    pose(0);
+    root.userData = { s400: L };   // حلقهٔ رندر بازی همان رابط S-400 را صدا می‌زند
+    return root;
+  };
+  T.build = function (root, anim, team) {
+    const m = T.make(); root.add(m);
+    const mk = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.25, 1.2), new THREE.MeshBasicMaterial({ color: team })); mk.position.set(0, 7.1, 9.6); root.add(mk);   // نوار رنگ تیم روی کابین
+    anim.s400 = m.userData.s400; root.userData = anim; return root;
+  };
+  T.makePreview = function () {
+    const m = T.make(), L = m.userData.s400; let last = null, fired = false;
+    m.userData.tick = t => {
+      const dt = last == null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t;
+      const ph = t % 11, open = ph < 9;
+      if (ph < 2.4) fired = false; else if (open && !fired && L.a >= 1) { fired = true; L.fire(); }
+      L.update(open, dt, 1);
+    };
+    return m;
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2000); else window.addEventListener('load', () => setTimeout(kick, 2000));
+})();
+</script>
 <script id="s400-mod">
 // ============================================================================
 //  🇷🇺 S-400 — مدل سه‌بعدی models/s400.glb (پشتیبان Base64 برای WebView/file://)
@@ -45799,6 +45974,7 @@ const PV_MAKE = {
   tu160: () => window.TU160.make(true),
   thaad: () => window.THAAD3D.makePreview(),
   s400: () => window.S4003D.makePreview(),
+  hq9: () => window.HQ93D.makePreview(),
   h20: () => window.H20GLB.make(true),
   pakda: () => window.PAKDA.make(true),
   j36: () => window.J36GLB.make(true),
@@ -45842,6 +46018,7 @@ function pvDraw(cv, id, t) {
   if (id === 'tu160' && !(window.TU160 && window.TU160.tpl)) return;
   if (id === 'thaad' && !(window.THAAD3D && window.THAAD3D.tpl)) return;
   if (id === 's400' && !(window.S4003D && window.S4003D.tpl)) return;
+  if (id === 'hq9' && !(window.HQ93D && window.HQ93D.tpl)) return;
   if (id === 'h20' && !(window.H20GLB && window.H20GLB.tpl)) return;
   if (id === 'pakda' && !(window.PAKDA && window.PAKDA.tpl)) return;
   if (id === 'j36' && !(window.J36GLB && window.J36GLB.tpl)) return;   // مدل هنوز بارگذاری نشده؛ تصویر ثابت نمایش داده می‌شود
@@ -45988,6 +46165,11 @@ const SHOP_ITEMS = {
     stats: () => shopStat('💥 قدرت', 150, 160, '') + shopStat('❤️ سلامتی', 230, 300, '') + shopStat('🎯 برد', 80, 90, '', '۸۰ خانه') + shopStat('👻 رادارگریزی', 100, 100, '', 'غیرقابل رهگیری'),
     req: ['🇺🇸 فقط آمریکا', '🎖️ فرودگاه سطح ۳', '💰 ۶٬۵۰۰ سکه', '⚙️ ۵۰۰ چرخ‌دنده', '⛽ ۸۰ سوخت جت / پرواز', '✈️ حداکثر ۳ فروند'],
     where: 'از فرودگاه سطح ۳ (فقط آمریکا) بسازید' },
+  hq9: { price: 3000, live: true, art: () => '<img alt="HQ-9B" src="data:image/webp;base64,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">', ico: '🐉', name: '🐉 سامانهٔ پدافندی HQ-9B', tag: '🇨🇳 ویژهٔ چین',
+    desc: 'لانچر دوربرد چینی با ۵ لولهٔ پرتاب عمودی. حملات هوایی و موشکی را (حتی رادارگریز) در شعاع ۱۲ خانه رهگیری می‌کند. پیش از حرکت لانچر می‌خوابد و پس از توقف دوباره عمود می‌شود. فقط برای چین.',
+    stats: () => shopStat('❤️ سلامتی', 250, 300, '') + shopStat('⚔️ حمله', 70, 120, '') + shopStat('🛡️ دفاع', 76, 100, '') + shopStat('📡 پوشش', 12, 14, '', '۱۲ خانه') + shopStat('👣 حرکت', 6, 12, '', '۶ خانه') + shopStat('🎯 برد شلیک', 4, 8, '', '۴ خانه'),
+    req: ['🇨🇳 فقط چین', '🎖️ پایگاه نظامی سطح ۳', '💰 ۱۰٬۰۰۰ سکه', '⚙️ ۱٬۰۰۰ چرخ‌دنده', '⛽ ۶۰ گازوئیل (ساخت)', '⛽ هر حرکت: ۶۰ گازوئیل'],
+    where: 'از پایگاه نظامی سطح ۳ (فقط چین) بسازید' },
   s400: { price: 2800, live: true, art: () => S400_SVG, ico: '🎯', name: '🎯 سامانهٔ پدافندی S-400', tag: '🇷🇺 ویژهٔ روسیه',
     desc: 'لانچر دوربرد روسی با ۴ لولهٔ موشک روی خودروی MAZ-543. حملات هوایی و موشکی را (حتی رادارگریز) در شعاع ۱۲ خانه رهگیری می‌کند. پیش از حرکت لوله‌ها جمع می‌شوند و پس از توقف دوباره باز می‌شوند. فقط برای روسیه. مدل سه‌بعدی: xFORTUNAx (CC BY 4.0).',
     stats: () => shopStat('❤️ سلامتی', 230, 300, '') + shopStat('⚔️ حمله', 65, 120, '') + shopStat('🛡️ دفاع', 69, 100, '') + shopStat('📡 پوشش', 12, 14, '', '۱۲ خانه') + shopStat('👣 حرکت', 8, 12, '', '۸ خانه') + shopStat('🎯 برد شلیک', 6, 8, '', '۶ خانه'),
@@ -46032,6 +46214,7 @@ const SHOP_ITEMS = {
 const SHOP_META = {
   tank_nuke: { c: 'ALL', t: 'nuke', r: 'legend' }, sub_nuke: { c: 'ALL', t: 'sea', r: 'epic' }, aa_nuke: { c: 'ALL', t: 'def', r: 'epic' },
   bomber_b2: { c: 'USA', t: 'air', r: 'legend' }, thaad: { c: 'USA', t: 'def', r: 'legend' },
+  hq9: { c: 'CHN', t: 'def', r: 'epic' },
   s400: { c: 'RUS', t: 'def', r: 'epic' }, su57: { c: 'RUS', t: 'air', r: 'epic' }, tu160: { c: 'RUS', t: 'air', r: 'legend' },
   pakda: { c: 'RUS', t: 'air', r: 'legend' },
   gcap: { c: 'GCP', t: 'air', r: 'legend' },
@@ -46040,7 +46223,7 @@ const SHOP_META = {
 const SHOP_TYPES = { air: '✈️ هوایی', def: '🛡️ پدافند', land: '🪖 زمینی', sea: '🌊 دریایی', nuke: '☢️ هسته‌ای' };
 const SHOP_CNT = { ALL: ['🌍', 'عمومی'], RUS: ['🇷🇺', 'روسیه'], USA: ['🇺🇸', 'آمریکا'], CHN: ['🇨🇳', 'چین'], GCP: ['🇬🇧🇮🇹🇯🇵', 'GCAP'] };
 const SHOP_RAR = { legend: '👑 افسانه‌ای', epic: '💎 حماسی', rare: '⭐ نادر' };
-const SHOP_UNITS = ['pakda', 'tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36', 'gcap'];
+const SHOP_UNITS = ['pakda', 'tank_nuke', 'sub_nuke', 'aa_nuke', 'bomber_b2', 'thaad', 's400', 'su57', 'tu160', 'h20', 'j36', 'gcap', 'hq9'];
 let shopCountry = 'all', shopType = 'all', shopSort = 'def', shopAnim = true; const shopOpen = new Set();
 function shopKpis(it) {
   const t = document.createElement('div'); t.innerHTML = it.stats(); const out = [];
