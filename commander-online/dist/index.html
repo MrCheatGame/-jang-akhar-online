@@ -8626,6 +8626,11 @@ const LAND_UNIT_TYPES = {
     cost: { money: 10000, gear: 1000 }, moveEnergy: 22, moveRange: 6, attackRange: 4, aaRadius: 12, aaBlock: 0.92, antiStealth: true,
     maxHp: 250, atk: 70, def: 76, desc: 'سامانهٔ پدافند فوق‌پیشرفتهٔ چین؛ رهگیری ۹۲٪ حملات هوایی و موشکی (حتی رادارگریز) در شعاع ۱۲ خانه. فقط چین · پایگاه نظامی سطح ۳ + خرید از فروشگاه · سوخت ساخت و حرکت: ۶۰ گازوئیل'
   },
+  sampt: {
+    id: 'sampt', name: 'سامانهٔ پدافندی SAMP/T NG', icon: '🦅', category: 'aa', tier: 3, reqCityLvl: 3, special: 'shop', countries: ['FRA', 'ITA'], unlockLvl: 15,
+    cost: { money: 10000, gear: 1000 }, moveEnergy: 22, moveRange: 6, attackRange: 4, aaRadius: 12, aaBlock: 0.9, antiStealth: true,
+    maxHp: 230, atk: 65, def: 69, desc: 'سامانهٔ پدافند دوربرد فرانسه و ایتالیا؛ رهگیری ۹۰٪ حملات هوایی و موشکی (حتی رادارگریز) در شعاع ۱۲ خانه. فقط فرانسه و ایتالیا · پایگاه نظامی سطح ۳ · از سطح ۱۵ بازیکن · سوخت ساخت و حرکت: ۶۰ گازوئیل'
+  },
   thaad: {
     id: 'thaad', name: 'سامانهٔ پدافندی THAAD', icon: '🛰️', category: 'aa', tier: 3, reqCityLvl: 3, special: 'shop', onlyCountry: 'USA',
     cost: { money: 9000, gear: 900 }, moveEnergy: 20, moveRange: 8, attackRange: 60, aaRadius: 13, aaBlock: 0.85, stealthBlock: 0.7, antiStealth: true,
@@ -11289,7 +11294,7 @@ function moveUnitToHex(unit, targetHex) {
   unit.moved = unit.movesUsed >= (uDef.maxMoves || 1);
   targetHex.unitId = unit.id;
 
-  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' || unit.type === 's400' ? 1350 / SETTINGS.animSpeed : unit.type === 'hq9' ? 2250 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
+  { const v = vis(unit.id); v.mv = { fx: fromPos.x, fy: fromPos.y, t0: performance.now() + (unit.type === 'thaad' || unit.type === 's400' ? 1350 / SETTINGS.animSpeed : unit.type === 'sampt' ? 2650 / SETTINGS.animSpeed : unit.type === 'hq9' ? 2250 / SETTINGS.animSpeed : 0), dur: 1500 / SETTINGS.animSpeed }; if (toPos.x !== fromPos.x) v.face = toPos.x > fromPos.x ? 1 : -1; }
   if (unit.owner === gameState.playerCountry) GameAudio.playUnitMove(uDef.category);
 
   if (unit.owner === gameState.playerCountry) {
@@ -11981,7 +11986,7 @@ function resolveAirStrikeImpact(sourceCity, targetHex, sDef, delayFrames = 0) {
         aaReduction = Math.max(aaReduction, uDef.aaBlock);
         if (uDef.antiStealth) aaAdv = true;
         if (uDef.stealthBlock) aaStealthBlk = Math.max(aaStealthBlk, uDef.stealthBlock);
-        aaPos.push(Object.assign(hexToPixel(u.q, u.r), { uid: u.type === 's400' || u.type === 'hq9' ? u.id : null }));
+        aaPos.push(Object.assign(hexToPixel(u.q, u.r), { uid: u.type === 's400' || u.type === 'hq9' || u.type === 'sampt' ? u.id : null }));
       }
     }
   }
@@ -13637,6 +13642,7 @@ function openHexContextPanel(hex) {
         html += `<div class="card-grid">`;
         for (const u of Object.values(LAND_UNIT_TYPES)) {
           if (u.onlyCountry && u.onlyCountry !== fac.owner) continue;
+          if (u.countries && !u.countries.includes(fac.owner)) continue;
           const supportsQty = (u.category === 'infantry' || u.category === 'tank' || u.category === 'artillery');
           const qty = supportsQty ? Math.max(1, Math.min(3, uiUnitBuildQty[u.id] || 1)) : 1;
           const totalMoney = u.cost.money * qty;
@@ -13672,7 +13678,7 @@ function openHexContextPanel(hex) {
                   💰 ${totalMoney} | ⚙️ ${totalGear} ${totalUra ? `| ☢️ ${totalUra} اورانیوم` : ''} ${totalMoveE > 0 ? `| ⚡ حرکت ${totalMoveE}` : ''} ${(getUnitBuildFuel(u.id, qty) ? `| ⛽ ${getUnitBuildFuel(u.id, qty).amount} ${FUEL_TYPES[getUnitBuildFuel(u.id, qty).type]}` : '')}
                 </div>
                 <button class="btn btn-primary" style="width:100%;padding:5px;" ${disabled ? 'disabled' : ''} onclick="buildLandUnitAtFacility('${fac.id}', '${u.id}', ${qty})">
-                  ${shopLocked ? '🔒 از فروشگاه بخرید' : (locked ? `نیازمند پایگاه سطح ${u.reqCityLvl}` : (qty > 1 ? `ساخت ${qty} واحد` : 'ساخت نیرو'))}
+                  ${shopLocked ? (u.unlockLvl ? '🔒 در سطح ۱۵ (بازی آفلاین) باز می‌شود' : '🔒 از فروشگاه بخرید') : (locked ? `نیازمند پایگاه سطح ${u.reqCityLvl}` : (qty > 1 ? `ساخت ${qty} واحد` : 'ساخت نیرو'))}
                 </button>
                 ${(u.category === 'aa' || u.category === 'artillery') ? `<button class="btn" style="width:100%;padding:3px;margin-top:4px;font-size:11px;" onclick="toggleRangePreview('unit','fac:${fac.id}','${u.id}')">👁 نمایش برد روی نقشه</button>` : ''}
               </div>
@@ -18807,8 +18813,9 @@ function buildUnit3D(unit, co) {
   if (unit.type === 'tank_nuke') { return buildNukeTank3D(root, anim, team); }
   if (unit.type === 'thaad' && window.THAAD3D) { if (window.THAAD3D.tpl) return window.THAAD3D.build(root, anim, team); window.THAAD3D.load(); }
   if (uDef.category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) { return buildVintageTank3D(root, anim, team, adv); }
-  if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && unit.type !== 'hq9' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
+  if (uDef.category === 'aa' && unit.type !== 'aa_nuke' && unit.type !== 's400' && unit.type !== 'hq9' && unit.type !== 'sampt' && typeof window.pgSkin === 'function') { const _lr = (uDef.tier || 1) >= 2; if (window.pgSkin(_lr ? 'aa_long_skin' : 'aa_short_skin')) return _lr ? buildSAMLong3D(root, anim, team) : buildSAMShort3D(root, anim, team); }
   if (unit.type === 'aa_nuke') { return buildNukeAA3D(root, anim, team); }
+  if (unit.type === 'sampt') { if (window.SAMPT3D) { if (window.SAMPT3D.tpl) return window.SAMPT3D.build(root, anim, team); window.SAMPT3D.load(); } return buildS400_3D(root, anim, team); }
   if (unit.type === 'hq9') { if (window.HQ93D) { if (window.HQ93D.tpl) return window.HQ93D.build(root, anim, team); window.HQ93D.load(); } return buildS400_3D(root, anim, team); }
   if (unit.type === 's400') { if (window.S4003D) { if (window.S4003D.tpl) return window.S4003D.build(root, anim, team); window.S4003D.load(); } return buildS400_3D(root, anim, team); }
   if (uDef.category === 'tank') {
@@ -20215,7 +20222,7 @@ function syncEntities3D(now, dt) {
       if (e0) { unitGroup.remove(e0.group); disposeObject3D(e0.group); delete unitMeshes[u.id]; }
       continue;
     }
-    const sig = `${u.owner}_${u.type}` + (((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) || (u.type === 's400' && window.S4003D && window.S4003D.tpl) || (u.type === 'hq9' && window.HQ93D && window.HQ93D.tpl)) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
+    const sig = `${u.owner}_${u.type}` + (((u.type === 'thaad' && window.THAAD3D && window.THAAD3D.tpl) || (u.type === 's400' && window.S4003D && window.S4003D.tpl) || (u.type === 'hq9' && window.HQ93D && window.HQ93D.tpl) || (u.type === 'sampt' && window.SAMPT3D && window.SAMPT3D.tpl)) ? '_glb' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'tank' && typeof window.pgSkin === 'function' && window.pgSkin('tank_skin')) ? '_vt' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'aa' && u.type !== 'aa_nuke' && u.type !== 's400' && typeof window.pgSkin === 'function') ? (window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'aa_long_skin' : 'aa_short_skin') ? '_sam' : '') : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'infantry' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'inf_adv_skin' : 'inf_basic_skin')) ? '_inf' : '') + ((LAND_UNIT_TYPES[u.type] && LAND_UNIT_TYPES[u.type].category === 'artillery' && typeof window.pgSkin === 'function' && window.pgSkin((LAND_UNIT_TYPES[u.type].tier || 1) >= 2 ? 'arty_adv_skin' : 'arty_basic_skin')) ? '_art' : '');
     const targetP = hexToPixel(u.q, u.r);
     let entry = unitMeshes[u.id];
     if (!entry || entry.sig !== sig) {
@@ -23994,8 +24001,9 @@ function buildLandUnitAtFacility(facId, unitTypeId, qty) {
   const spot = findBaseSpawnHex(fac);
   if (!spot) { showToast('پایگاه و خانه‌های مجاور آن پر است؛ ابتدا یگان‌ها را جابه‌جا کنید.'); return; }
   if (fac.level < uDef.reqCityLvl) { showToast(`نیازمند پایگاه نظامی سطح ${uDef.reqCityLvl}`); return; }
-  if (uDef.special === 'shop' && !(fac.owner !== gameState.playerCountry || (typeof pgOwns === 'function' && pgOwns(uDef.id)))) { showToast('🔒 این یگان را باید از «فروشگاه» (صفحهٔ انتخاب کشور) بخرید'); return; }
+  if (uDef.special === 'shop' && !(fac.owner !== gameState.playerCountry || (typeof pgOwns === 'function' && pgOwns(uDef.id)))) { showToast(uDef.unlockLvl ? '🔒 این یگان در سطح ۱۵ (بازی آفلاین) باز می‌شود' : '🔒 این یگان را باید از «فروشگاه» (صفحهٔ انتخاب کشور) بخرید'); return; }
   if (uDef.special === 'shop' && fac.owner !== gameState.playerCountry) return;
+  if (uDef.countries && !uDef.countries.includes(fac.owner)) { showToast('🔒 این یگان فقط برای فرانسه و ایتالیا است'); return; }
   if (uDef.onlyCountry && fac.owner !== uDef.onlyCountry) { showToast('🔒 این یگان فقط برای ' + uDef.onlyCountry + ' است'); return; }
   const uraNeed = (uDef.cost.uranium || 0) * count;
   if (uraNeed && (country.uranium || 0) < uraNeed) { showToast('☢️ اورانیوم کافی ندارید! نیاز: ' + uraNeed); return; }
@@ -27057,6 +27065,7 @@ const FUEL_UNIT_COST = {
   tank_nuke: { type: 'uranium', amount: 2 },
   aa_nuke: { type: 'uranium', amount: 3 },
   s400: { type: 'diesel', amount: 60 },
+  sampt: { type: 'diesel', amount: 60 },
   hq9: { type: 'diesel', amount: 60 },
   thaad: { type: 'diesel', amount: 60 },
   sub_nuke: { type: 'uranium', amount: 3 },
@@ -37415,7 +37424,7 @@ function w3RenderNeutral() {
     });
     hook('buildUnit3D', (unit, co) => {
       if (!C3D.items.length) return null;
-      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400' || unit.type === 'thaad' || unit.type === 'hq9') return null;
+      const uDef = LAND_UNIT_TYPES[unit.type]; if (!uDef || unit.type === 'tank_nuke' || unit.type === 'aa_nuke' || unit.type === 's400' || unit.type === 'thaad' || unit.type === 'hq9' || unit.type === 'sampt') return null;
       const r = resolve(['unit:' + unit.type, 'unit:' + uDef.category], uDef.tier === 2 ? 2 : 1, unit.id);
       return r ? buildUnitCustom(unit, co, r, uDef) : null;
     });
@@ -42482,6 +42491,174 @@ try{
   if (document.readyState === 'complete') setTimeout(kick, 2000); else window.addEventListener('load', () => setTimeout(kick, 2000));
 })();
 </script>
+<script id="sampt-mod">
+// ============================================================================
+//  🇫🇷🇮🇹 SAMP/T NG — پدافند دوربرد فرانسه و ایتالیا (باز شدن در سطح ۱۵ بازیکن، بدون خرید)
+//  مدل: models/sampt.glb ، ساخته‌شده با tools/make-sampt.py
+//  باز شدن: جک‌ها بیرون و پایین ← دکل آنتن بالا ← لانچر ۸تایی با جک هیدرولیک عمود می‌شود. پیش از حرکت برعکس.
+//  شلیک Aster: پرتاب داغ با شعله و دود ← جدا شدن بوستر ← پیچش تند به سمت هدف.
+// ============================================================================
+(function () {
+  'use strict';
+  const T = window.SAMPT3D = { tpl: null, loading: null, FOLD: 2.6, GAP: 0.6, LIFE: 3.4 };
+  const K = 22.4, ZC = 0.055;                        // طول خودرو ≈ ۲۴ واحد
+  const HINGE = [0, 0.25, -0.43], MUZ = 0.53;        // لولا ، فاصلهٔ لولا تا دهانه
+  const CELL = i => [-0.0825 + (i % 4) * 0.055, i < 4 ? 0.29 : 0.346];   // (x, y) دهانه‌ها در حالت خوابیده
+  const ORDER = [0, 3, 5, 6];
+  const keep = g => { g.dispose = () => { }; return g; };
+  const clamp = x => x < 0 ? 0 : (x > 1 ? 1 : x), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const b64 = () => new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = 'models/sampt-data.js?v=1';
+    s.onload = () => window.MODEL3D_B64_SAMPT ? ok(b64ToArrayBuffer(window.MODEL3D_B64_SAMPT)) : no(new Error('sampt-data')); s.onerror = () => no(new Error('sampt-data.js'));
+    document.head.appendChild(s);
+  });
+  T.load = function () {
+    if (T.loading) return T.loading;
+    if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
+    return T.loading = fetch('models/sampt.glb?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(b64)
+      .then(buf => new Promise((ok, no) => new THREE.GLTFLoader().parse(buf, '', g => ok(g.scene), no)))
+      .then(scene => {
+        scene.traverse(o => {
+          if (!o.isMesh) return;
+          o.geometry.dispose = () => { }; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true;
+          const m = o.material; m.userData._shared = true; m.side = THREE.DoubleSide; m.metalness = 0.15; m.roughness = 0.85;
+          if (m.map) { m.color.setScalar(1.35); m.emissive.set(0x12170f); }
+        });
+        return T.tpl = scene;
+      }).catch(e => { console.error('[sampt] model', e); T.loading = null; return null; });
+  };
+
+  const basic = (c, o, add) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+  let GEO = null;
+  const geos = () => GEO || (GEO = {
+    dart: keep(new THREE.CylinderGeometry(0.014, 0.017, 0.3, 10)), boost: keep(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 12)),
+    nose: keep(new THREE.ConeGeometry(0.014, 0.09, 10)), fin: keep(new THREE.BoxGeometry(0.085, 0.05, 0.004)),
+    flame: keep(new THREE.ConeGeometry(0.035, 0.4, 12, 1, true).rotateX(Math.PI).translate(0, -0.2, 0)),
+    puff: keep(new THREE.IcosahedronGeometry(1, 1)), disc: keep(new THREE.PlaneGeometry(0.044, 0.044).rotateX(-Math.PI / 2)), lamp: keep(new THREE.SphereGeometry(0.012, 8, 6))
+  });
+  function missile() {
+    const g = geos(), mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }), white = mat(0xe9ecee), dark = mat(0x41484f), band = mat(0xd9731a);
+    const fins = (y, k) => { const a = new THREE.Mesh(g.fin, dark), b = a.clone(); a.position.y = b.position.y = y; b.rotation.y = Math.PI / 2; a.scale.setScalar(k); b.scale.setScalar(k); return [a, b]; };
+    const flame = (y, s) => { const f = new THREE.Group(); const o = new THREE.Mesh(g.flame, basic(0xff7a22, 0.85, true)), c = new THREE.Mesh(g.flame, basic(0xfff4cf, 0.95, true)); c.scale.set(0.5, 0.6, 0.5); f.add(o, c); f.position.y = y; f.scale.setScalar(s); return f; };
+    const m = new THREE.Group(), dart = new THREE.Group(), booster = new THREE.Group();
+    const body = new THREE.Mesh(g.dart, white), tip = new THREE.Mesh(g.nose, dark); tip.position.y = 0.195;
+    dart.add(body, tip, ...fins(-0.11, 0.7));
+    const bb = new THREE.Mesh(g.boost, white), ring = new THREE.Mesh(g.boost, band); ring.scale.set(1.04, 0.12, 1.04); ring.position.y = 0.06;
+    booster.add(bb, ring, ...fins(-0.07, 1)); booster.position.y = -0.25;
+    const f1 = flame(-0.35, 1.5), f2 = flame(-0.15, 0.7); m.add(dart, booster, f1, f2);
+    return { m, booster, f1, f2 };
+  }
+  // مسیر Aster نسبت به دهانه (واحد مدل): شتاب تند عمودی، سپس پیچش تند رو به جلو
+  const SEP = 0.95;
+  const tiltAt = t => 1.4 * smooth((t - 0.5) / 0.55);
+  function path(t) {
+    let y = -0.2, z = 0; const n = 30, h = t / n;
+    for (let i = 0; i < n; i++) { const s = (i + 0.5) * h, v = 0.6 + 3.6 * s, a = tiltAt(s); y += Math.cos(a) * v * h; z += Math.sin(a) * v * h; }
+    return { y, z, tilt: tiltAt(t) };
+  }
+
+  // a=0 جمع (حرکت)، a=1 لانچر عمود و آماده
+  T.make = function () {
+    const g = geos(), root = new THREE.Group(), S = new THREE.Group(), inner = T.tpl.clone(true);
+    S.scale.setScalar(K); S.position.z = -ZC * K; S.add(inner); root.add(S);
+    const find = n => inner.getObjectByName(n);
+    const rack = new THREE.Group(); rack.position.set(...HINGE); inner.add(rack);
+    const launcher = find('launcher'); launcher.position.set(0, 0, 0); rack.add(launcher);
+    const lids = []; for (let i = 0; i < 8; i++) { const l = find('lid_' + i); l.position.set(0, 0, 0); rack.add(l); lids.push(l); }
+    const jacks = [0, 1, 2, 3].map(i => { const j = find('jack_' + i); j.userData.p0 = j.position.clone(); j.userData.s = i % 2 ? 1 : -1; return j; });
+    const mast = find('mast'); mast.userData.y0 = mast.position.y;
+    const holes = lids.map((_, i) => { const [x, y] = CELL(i); const d = new THREE.Mesh(g.disc, new THREE.MeshBasicMaterial({ color: 0x07090b })); d.rotation.x = Math.PI / 2; d.position.set(x, y - HINGE[1], MUZ - 0.006); d.visible = false; rack.add(d); return d; });
+    const rodGeo = keep(new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, 0.5, 0));
+    const cyl = new THREE.Mesh(rodGeo, new THREE.MeshStandardMaterial({ color: 0x4c5a34, roughness: 0.7 })), rod = new THREE.Mesh(rodGeo, new THREE.MeshStandardMaterial({ color: 0xc3cad2, roughness: 0.35, metalness: 0.4 }));
+    inner.add(cyl, rod);
+    // چراغ گردان کابین
+    const lamp = new THREE.Mesh(g.lamp, basic(0xff8a00, 0)); lamp.position.set(-0.06, 0.335, 0.51); lamp.scale.setScalar(1.7); inner.add(lamp);
+    const L = { a: 0, t: -1, shown: -1, lastFire: 0, shots: [] };
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    function pose(clock) {
+      const out = smooth(L.a / 0.16), down = smooth((L.a - 0.12) / 0.18), tall = smooth((L.a - 0.2) / 0.3), up = smooth((L.a - 0.3) / 0.7);
+      for (const j of jacks) { const p = j.userData.p0; j.position.set(p.x - j.userData.s * 0.045 * (1 - out), p.y + 0.05 * (1 - down), p.z); }
+      mast.position.y = mast.userData.y0 - 0.07 * (1 - tall);
+      rack.rotation.x = -up * Math.PI / 2; rack.updateMatrix();
+      A.set(0, 0.2, -0.13); B.set(0, -0.006, 0.24).applyMatrix4(rack.matrix);
+      D.subVectors(B, A); const len = D.length(); D.normalize();
+      for (const [m, rad, f] of [[cyl, 0.022, 0.58], [rod, 0.013, 1]]) { m.position.copy(A); m.quaternion.setFromUnitVectors(UP, D); m.scale.set(rad, len * f, rad); m.visible = L.a > 0.32; }
+      const moving = L.a > 0 && L.a < 1;
+      lamp.material.opacity = (moving || L.a >= 1) && ((clock * (moving ? 3.5 : 1)) % 1) < 0.45 ? 1 : 0;
+    }
+    function clear() {
+      for (const s of L.shots) { S.remove(s.g); s.g.traverse(o => { if (o.material) o.material.dispose(); }); }
+      L.shots = []; L.t = -1; lids.forEach(l => { l.visible = true; l.position.set(0, 0, 0); }); holes.forEach(h => h.visible = false);
+    }
+    function addShot(n) {
+      const cell = ORDER[n], [x, y] = CELL(cell), grp = new THREE.Group(), M = missile(); grp.add(M.m);
+      const make = (k, c, add) => { const a = []; for (let i = 0; i < k; i++) { const p = new THREE.Mesh(g.puff, basic(c, 0, add)); grp.add(p); a.push(p); } return a; };
+      const smoke = make(22, 0xdcd9d2), cloud = make(14, 0xc4bcae), flash = make(1, 0xffa53a, true)[0];
+      const top = [x, HINGE[1] + MUZ, HINGE[2] - (y - HINGE[1])];
+      grp.position.set(...top); S.add(grp);
+      return { n, cell, g: grp, M, smoke, cloud, flash, top };
+    }
+    function drawShot(s, t) {
+      s.g.visible = t >= 0; if (t < 0) return;
+      const lid = lids[s.cell]; holes[s.cell].visible = true; lid.visible = t < 0.45;
+      lid.position.set(((s.cell % 4) - 1.5) * 0.3 * t, -0.2 * t, t * 1.6);
+      const P = path(t), M = s.M, flick = 0.85 + 0.15 * Math.sin(t * 75), sep = t > SEP;
+      M.m.visible = t < 2.2; M.m.position.set(0, P.y, P.z); M.m.rotation.x = P.tilt;
+      M.f1.visible = !sep; M.f1.scale.set(1.5 * flick, 1.6 * flick, 1.5 * flick);
+      M.f2.visible = t > SEP + 0.08; M.f2.scale.set(0.8 * flick, 1.1 * flick, 0.8 * flick);
+      // جدا شدن بوستر: عقب می‌ماند، می‌چرخد و می‌افتد
+      const d = Math.max(0, t - SEP);
+      M.booster.visible = d < 0.8; M.booster.position.set(0, -0.25 - 1.1 * d - 0.5 * d * d, -0.35 * d); M.booster.rotation.x = d * 5;
+      // درخشش پرتاب و لحظهٔ جدایش
+      const f0 = t / 0.3, f1 = (t - SEP) / 0.2;
+      if (f0 < 1) { s.flash.material.opacity = 0.95 * (1 - f0); s.flash.position.set(0, 0.03, 0); s.flash.scale.setScalar(0.06 + 0.16 * f0); }
+      else if (f1 > 0 && f1 < 1) { const q = path(SEP); s.flash.material.opacity = 0.9 * (1 - f1); s.flash.position.set(0, q.y - 0.2, q.z - 0.1); s.flash.scale.setScalar(0.05 + 0.13 * f1); }
+      else s.flash.material.opacity = 0;
+      // ابر دود پرتاب داغ: دور دهانه و پایین کنار کامیون
+      s.cloud.forEach((p, i) => {
+        const low = i > 4, u = (t - (low ? 0.12 : 0)) / (low ? 2.2 : 1.1), an = i * 2.4;
+        if (u < 0 || u > 1) { p.material.opacity = 0; return; }
+        const r = (low ? 0.34 : 0.14) * Math.sqrt(u);
+        p.material.opacity = (low ? 0.6 : 0.75) * (1 - u);
+        p.position.set(Math.cos(an) * r, (low ? -s.top[1] + 0.05 + (i % 3) * 0.04 * u : (i % 3) * 0.05 * u), Math.sin(an) * r * 0.8);
+        p.scale.setScalar(low ? 0.045 + 0.13 * u : 0.025 + 0.08 * u);
+      });
+      // رد دود
+      s.smoke.forEach((p, i) => {
+        const born = 0.04 + i * 0.085, age = t - born;
+        if (age < 0) { p.material.opacity = 0; return; }
+        const q = path(born), u = age / 1.4, thin = born > SEP ? 0.55 : 1;
+        p.material.opacity = 0.72 * thin * clamp(1 - u) * clamp(age * 14);
+        p.position.set(Math.sin(i * 7.3) * 0.04 * u, q.y - 0.42 * Math.cos(q.tilt), q.z - 0.42 * Math.sin(q.tilt) + Math.cos(i * 5.1) * 0.04 * u);
+        p.scale.setScalar((0.03 + 0.09 * u) * thin);
+      });
+    }
+    L.fire = () => { L.a = 1; clear(); L.t = 0; L.shots = ORDER.map((_, n) => addShot(n)); };
+    // wantOpen: یگان ایستاده است؛ dt به ثانیه
+    L.update = function (wantOpen, dt, speed) {
+      const goal = wantOpen ? 1 : 0, step = dt * speed / T.FOLD;
+      if (!wantOpen && L.t >= 0) clear();
+      if (L.a !== goal) L.a = goal > L.a ? Math.min(goal, L.a + step) : Math.max(goal, L.a - step);
+      pose(performance.now() / 1000);
+      if (L.t >= 0) {
+        L.t += dt * speed;
+        L.shots.forEach(s => drawShot(s, L.t - s.n * T.GAP));
+        if (L.t > (ORDER.length - 1) * T.GAP + T.LIFE) clear();
+      }
+    };
+    pose(0);
+    root.userData = { s400: L };   // حلقهٔ رندر بازی همان رابط S-400 را صدا می‌زند
+    return root;
+  };
+  T.build = function (root, anim, team) {
+    const m = T.make(); root.add(m);
+    const mk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 1.1), new THREE.MeshBasicMaterial({ color: team })); mk.position.set(0, 7.6, 9.6); root.add(mk);
+    anim.s400 = m.userData.s400; root.userData = anim; return root;
+  };
+  const kick = () => { try { T.load(); } catch (e) { } };
+  if (document.readyState === 'complete') setTimeout(kick, 2000); else window.addEventListener('load', () => setTimeout(kick, 2000));
+})();
+</script>
 <script id="s400-mod">
 // ============================================================================
 //  🇷🇺 S-400 — مدل سه‌بعدی models/s400.glb (پشتیبان Base64 برای WebView/file://)
@@ -45153,7 +45330,7 @@ const PG_TEST = false;
 const KEY = PG_TEST ? 'me_profile_test_v1' : 'me_profile_v1', MAXL = 30, PER = 1000;
 const REW = {
   2: { usd: 100 }, 4: { country: 'TUR' }, 6: { usd: 100 }, 8: { country: 'IND' }, 10: { usd: 100, country: 'GBR' },
-  12: { wh: 'str' }, 14: { country: 'FRA' }, 16: { country: 'CHN' }, 18: { wh: 'emp' }, 20: { country: 'RUS' },
+  12: { wh: 'str' }, 14: { country: 'FRA' }, 15: { unit: 'sampt' }, 16: { country: 'CHN' }, 18: { wh: 'emp' }, 20: { country: 'RUS' },
   22: { usd: 150 }, 24: { usd: 200 }, 26: { usd: 350 }, 28: { wh: 'adv' }, 30: { country: 'USA' }
 };
 const WHN = { str: ['🌋', 'کلاهک هسته‌ای راهبردی'], emp: ['⚡', 'کلاهک EMP'], adv: ['💀', 'کلاهک هسته‌ای پیشرفته'] };
@@ -45239,7 +45416,7 @@ window.pgKill = function (u, killer) {
 window.pgWinNormal = function () {
   try { const gs = gameState; win(gs.allianceMode === 'ww3' ? 'ww3' : gs.victoryMode); } catch (e) { }
 };
-window.pgOwns = id => !!P.owned[id];
+window.pgOwns = id => !!P.owned[id] || (id === 'sampt' && curLvl() >= 15);
 window.pgSkin = id => !!(P.owned[id] && P.act[id]);
 // ⚙️ تغییر نام و کارایی یگان‌های توپخانه هنگام فعال‌بودن مدل فروشگاهی
 const PG_ARTY = {
@@ -45651,7 +45828,8 @@ function rwLabel(l) {
   if (r.usd) parts.push(fa(r.usd) + ' دلار');
   if (r.country) parts.push(cName(r.country).name);
   if (r.wh) parts.push(WHN[r.wh][1]);
-  const ic = r.country ? cName(r.country).flag : (r.wh ? WHN[r.wh][0] : '💵');
+  if (r.unit) parts.push('SAMP/T NG');
+  const ic = r.unit ? '🦅' : r.country ? cName(r.country).flag : (r.wh ? WHN[r.wh][0] : '💵');
   return { ic, tx: parts.join('<br>') };
 }
 function ensureModal() {
@@ -45696,7 +45874,7 @@ function celebrate() {
   if (gain > 0) rows += row('⚔️', 'XP کسب‌شده در نبردها: <b>+' + fa(gain) + '</b>');
   for (const l of p.levels) {
     const r = REW[l], bits = [];
-    if (r) { if (r.usd) bits.push('💵 +' + fa(r.usd) + ' دلار'); if (r.country) { const cc = cName(r.country); bits.push(cc.flag + ' کشور ' + cc.name + ' باز شد'); } if (r.wh) bits.push(WHN[r.wh][0] + ' ' + WHN[r.wh][1] + ' باز شد'); }
+    if (r) { if (r.usd) bits.push('💵 +' + fa(r.usd) + ' دلار'); if (r.country) { const cc = cName(r.country); bits.push(cc.flag + ' کشور ' + cc.name + ' باز شد'); } if (r.wh) bits.push(WHN[r.wh][0] + ' ' + WHN[r.wh][1] + ' باز شد'); if (r.unit) bits.push('🦅 پدافند SAMP/T NG (فرانسه و ایتالیا) باز شد'); }
     rows += row('⬆️', 'رسیدن به <b>سطح ' + fa(l) + '</b>' + (bits.length ? '<br>' + bits.join(' · ') : ''));
   }
   let cf = ''; const cols = ['#f59e0b', '#fde68a', '#38bdf8', '#10b981', '#f472b6', '#a78bfa'];
