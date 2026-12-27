@@ -26,7 +26,7 @@
   function fallback() {
     return new Promise((ok, no) => {
       if (window.MODEL3D_B64_SU57) return ok(b64ToArrayBuffer(window.MODEL3D_B64_SU57));
-      const s = document.createElement('script'); s.src = 'models/su57-data.js?v=su57b';
+      const s = document.createElement('script'); s.src = 'models/su57-data.js?v=su57c';
       s.onload = () => window.MODEL3D_B64_SU57 ? ok(b64ToArrayBuffer(window.MODEL3D_B64_SU57)) : no(new Error('su57-data')); s.onerror = () => no(new Error('su57-data.js'));
       document.head.appendChild(s);
     });
@@ -34,7 +34,7 @@
   SU.load = function () {
     if (SU.loading) return SU.loading;
     if (!window.THREE || !THREE.GLTFLoader) return Promise.resolve(null);
-    return SU.loading = fetch('models/su57.glb?v=su57b').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
+    return SU.loading = fetch('models/su57.glb?v=su57c').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(fallback)
       .then(parse).then(gltf => {
         const scene = gltf.scene;
         scene.traverse(o => {

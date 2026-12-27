@@ -31,6 +31,7 @@ for i in used:
 for im in J['images']:
     img = Image.open(io.BytesIO(raw(J['bufferViews'][im['bufferView']]))).convert('RGB'); img.thumbnail((1024, 1024), Image.LANCZOS)
     o = io.BytesIO(); img.save(o, 'JPEG', quality=84, optimize=True); im['bufferView'] = add(o.getvalue(), {}); im['mimeType'] = 'image/jpeg'
+J['asset'].get('extras', {}).pop('author', None)   # اعتبار سازنده در پایین صفحهٔ تنظیمات بازی آمده است
 J['accessors'] = accs; J['bufferViews'] = views; J['buffers'] = [{'byteLength': off}]
 js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4); b = b''.join(blobs)
 open(dst, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(b)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(b), b'BIN\0') + b)

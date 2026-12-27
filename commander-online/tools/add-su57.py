@@ -9,10 +9,13 @@ i = h.index("  su57: { price: 3000,"); j = h.index('\n  s', h.index('where:', i)
 item = h[i:j]
 item = re.sub(r'(<img alt="Su-57" src=")[^"]*(")', lambda m: m[1] + ART + m[2], item)
 CREDIT = ' مدل سه‌بعدی: bohmerang (Sketchfab، CC BY-NC-SA 4.0).'
-if CREDIT not in item:
-    item, n = re.subn(r"(desc: '(?:[^'\\]|\\.)*)'", lambda m: m[1] + CREDIT + "'", item, 1)
-    assert n == 1
+item = item.replace(CREDIT, '')   # نام سازنده روی کارت فروشگاه نیست؛ پایین صفحهٔ تنظیمات آمده است
 h = h[:i] + item + h[j:]
+NOTE = '<div id="modelCredits" dir="ltr" style="margin-top:10px;text-align:center;font-size:8px;color:#64748b;">Su-57 model: bohmerang (Sketchfab) · CC BY-NC-SA 4.0 · modified</div>'
+if 'id="modelCredits"' not in h:
+    tag = '<div id="settingsBody"></div>'
+    assert h.count(tag) == 1
+    h = h.replace(tag, tag + '\n      ' + NOTE)
 open(p, 'w', encoding='utf-8').write(h)
 open('dist/models/su57-data.js', 'w').write("window.MODEL3D_B64_SU57 = '" + base64.b64encode(open('dist/models/su57.glb', 'rb').read()).decode() + "';\n")
 print('ok')
